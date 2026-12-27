@@ -645,7 +645,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   };
   function verschicke() { // Karten, Tokens und Counter ans Gegenüber, sobald sich etwas geändert hat
     const d = packe(er, ich), s = JSON.stringify(d); schickeFotos(er, d, (id, u) => { netz?.daten({ t: 'foto', id, u }); meineFotos.set(id, u); meinStand++; if (solo) nimmFoto(2, id, u); });
-    if (s !== meinLetztes) { meinLetztes = s; meineKarten = pruefeKarten(d).karten.map(k => ({ ...k, img: d.k.find(q => q.id === k.id).img || null })); // eigene Bilder brauchen keine Prüfung, am Probetisch sind es gezeichnete meinStand++; }
+    if (s !== meinLetztes) { meinLetztes = s; meineKarten = pruefeKarten(d).karten.map(k => ({ ...k, img: d.k.find(q => q.id === k.id).img || null })); meinStand++; }
     if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm(2, { karten: d.k, rest: d.r, marken: d.m }); }
   }
   marken = Marken.neu({ er, ich, online: !EINGEBETTET, notiz, lies: () => lies(`marken-${code}-${platz}`, null), merke: m => merke(`marken-${code}-${platz}`, m), geaendert: () => verschicke(), korrigiere: s => frageKarte(s),
