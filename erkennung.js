@@ -437,7 +437,7 @@ class Erkenner {
       this.unruhig = n > unruhe.length * 0.6; if (this.unruhig) { this.vorher = k; return null; } // ganzes Bild in Bewegung. Ein Arm im Bild hält den Rest nicht auf.
     }
     this.vorher = k; this.runde = (this.runde || 0) + 1; this.ausrichten(k);
-    const mm = 2 / this.f, bewegt = q => { const xs = q.map(p => p[0] / mm / B), ys = q.map(p => p[1] / mm / B); for (let y = Math.max(0, Math.floor(Math.min(...ys))); y <= Math.min(bh - 1, Math.max(...ys)); y++) for (let x = Math.max(0, Math.floor(Math.min(...xs))); x <= Math.min(bw - 1, Math.max(...xs)); x++) if (unruhe[y * bw + x]) return true; return false; };
+    const mm = 2 / this.f, bewegt = q => { const xs = q.map(p => p[0] / mm / B), ys = q.map(p => p[1] / mm / B); for (let y = Math.max(0, Math.floor(Math.min(...ys))); y <= Math.min(bh - 1, Math.max(...ys)); y++) for (let x = Math.max(0, Math.floor(Math.min(...xs))); x <= Math.min(bw - 1, Math.max(...xs)); x++) if (unruhe[y * bw + x]) return true; return false; }; this.bewegt = bewegt;
     let m = this.maske(k); if (this.runde % 5 === 3 && this.vergessen(k, m)) m = this.maske(k);
     // Außerhalb des Kamerabilds liegt nichts: dort steht die Füllfarbe aus bild.js
     for (let i = 0; i < m.length; i++) if (m[i] && k[i * 3] === 33 && k[i * 3 + 1] === 13 && k[i * 3 + 2] === 18) m[i] = 0;

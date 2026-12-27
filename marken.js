@@ -52,27 +52,35 @@ const ALLE = [...Object.keys(COUNTER), ...WEITERE];
 /* ---------- Anzeige ---------- */
 const WERT = /^([+-])(\d+)\/([+-])(\d+)$/;
 const titel = (n, z = 1) => { const c = Object.hasOwn(COUNTER, n) ? COUNTER[n] : null; return `${z} × ${n}${c?.[0] ? ` (${c[0]})` : ''}${c ? `. ${c[1]}` : ''}`; };
-function chip(n, z = 1) {
+// art: 'w' von einem echten Würfel abgelesen, 'u' unsicher abgelesen, '?' Würfel ohne lesbare Zahl
+const WUERFEL = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="4" width="24" height="24" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="11" cy="11" r="2.600" fill="currentColor"/><circle cx="16" cy="16" r="2.600" fill="currentColor"/><circle cx="21" cy="21" r="2.600" fill="currentColor"/></svg>';
+function chip(n, z = 1, art = '') {
   const c = Object.hasOwn(COUNTER, n) ? COUNTER[n] : null, w = WERT.exec(n), e = el('span', { className: 'marke', title: titel(n, z) });
   e.setAttribute('role', 'img'); e.setAttribute('aria-label', `${z} ${n} Counter`); e.style.setProperty('--grundton', c?.[2] || (w ? n[0] === '-' ? '#d98cff' : '#8fdc4a' : '#e6d6c3'));
+  if (art) {
+    const wie = art === 'w' ? 'Von einem Würfel abgelesen.' : art === 'u' ? 'Von einem Würfel abgelesen, Wert unsicher.' : 'Auf der Karte liegt ein Würfel, seine Zahl ist nicht lesbar.'; e.title = art === '?' ? wie : `${titel(n, z)} ${wie}`; e.setAttribute('aria-label', art === '?' ? wie : `${z} ${n} Counter. ${wie}`);
+    e.classList.add('wuerfel'); if (art !== 'w') e.classList.add('unsicher'); const i = el('i'); i.innerHTML = WUERFEL; e.append(i); if (art === '?') { e.append(el('b', { textContent: '?' })); return e; }
+  }
   if (c?.[3]) { const i = el('i'); i.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${c[3]}</svg>`; e.append(i); if (z > 1) e.append(el('b', { textContent: z })); } // nur feste Zeichen von oben
   else e.append(el('b', { textContent: w ? `${w[1]}${w[2] * z}/${w[3]}${w[4] * z}` : z > 1 ? `${n} ${z}` : n })); // drei +1/+1 stehen als +3/+3
+  if (art === 'u') e.append(el('b', { textContent: '?' }));
   return e;
 }
-const chips = (m, max = 99) => [...m.slice(0, max).map(([n, z]) => chip(n, z)), ...(m.length > max ? [el('span', { className: 'marke', textContent: `+${m.length - max}`, title: m.slice(max).map(([n, z]) => titel(n, z)).join('\n') })] : [])];
-const text = m => (m || []).map(([n, z]) => `${z} × ${n}`).join(', ');
+const chips = (m, max = 99) => [...m.slice(0, max).map(q => chip(...q)), ...(m.length > max ? [el('span', { className: 'marke', textContent: `+${m.length - max}`, title: m.slice(max).map(([n, z]) => titel(n, z)).join('\n') })] : [])];
+const text = m => (m || []).map(([n, z, art]) => art === '?' ? 'Würfel, Zahl nicht lesbar' : `${z} × ${n}${art === 'u' ? ' (Würfel, unsicher)' : art ? ' (Würfel)' : ''}`).join(', ');
 // Beschriftung über einer Karte: Counter, Anzahl und bei eigenen Tokens der Name. Bleibt auch bei getappten Karten lesbar.
 function auflage(k, b) {
   const e = el('div', { className: 'auflage' }); e.style.setProperty('--marke', `${Math.round(Math.min(30, Math.max(15, b * 0.3)))}px`);
   if (k.token && !k.img) e.append(el('strong', { textContent: k.name }), ...(k.wert ? [el('em', { textContent: k.wert })] : []));
   if (k.n > 1) e.append(el('span', { className: 'anzahl', textContent: `×${k.n}` }));
-  if (k.m?.length) e.append(el('div', { className: 'marken' }, ...chips(k.m, 6)));
+  if (k.m?.length) e.append(el('div', { className: `marken${b < 60 ? ' eng' : ''}` }, ...chips(k.m, 6)));
   return e;
 }
 
 /* ---------- Prüfen: Daten vom Gegenüber und aus dem Speicher ---------- */
 const kurz = (s, n) => typeof s === 'string' ? s.trim().slice(0, n) : '', ganz = (v, a, b, d) => Number.isInteger(v) ? Math.min(b, Math.max(a, v)) : d;
-const pruefeListe = m => (Array.isArray(m) ? m : []).slice(0, 30).filter(q => Array.isArray(q) && kurz(q[0], 24) && Number.isInteger(q[1]) && q[1] > 0).map(q => [kurz(q[0], 24), Math.min(999, q[1])]);
+const pruefeListe = m => (Array.isArray(m) ? m : []).slice(0, 30).filter(q => Array.isArray(q) && kurz(q[0], 24) && Number.isInteger(q[1]) && q[1] > 0).map(q => [kurz(q[0], 24), Math.min(999, q[1]), ...(['w', 'u', '?'].includes(q[2]) ? [q[2]] : [])]);
+const pruefeWuerfel = w => w && Array.isArray(w.l) ? { art: kurz(w.art, 24) || '+1/+1', l: w.l.slice(0, 12).filter(q => q && Number.isInteger(q.nr)).map(q => ({ nr: q.nr, wert: ganz(q.wert, 1, 999, null), sicher: !!q.sicher, art: kurz(q.art, 24) || '+1/+1', hand: ganz(q.hand, 0, 999, null) })) } : null;
 const zusatz = k => ({ m: pruefeListe(k?.m), n: ganz(k?.n, 1, 999, 1), token: !!k?.token, wert: kurz(k?.wert, 9) });
 const pruefeToken = t => t && Number.isFinite(t.x) && Number.isFinite(t.y) && kurz(t.name, 100) ? { name: kurz(t.name, 100), img: BILD_OK.test(t.img || '') ? t.img : null, x: Math.min(1, Math.max(0, t.x)), y: Math.min(1, Math.max(0, t.y)), getappt: !!t.getappt, kreatur: !!t.kreatur, fest: !!t.fest, ...zusatz(t), token: true } : null;
 
@@ -96,15 +104,28 @@ const dialog = (id, name, ...k) => { const d = el('dialog', { id }, ...k); d.set
 const kn = (t, f, className = '') => el('button', { type: 'button', textContent: t, className, onclick: f });
 
 /* ---------- Steuerung für das eigene Feld ---------- */
-function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeigeGegner, spielerNeu }) {
+let taste = null; document.addEventListener('keydown', e => taste?.(e)); // immer nur das laufende Spiel
+function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeigeGegner, spielerNeu, wahlNeu, unter, fremde, keinWuerfel }) {
   const alt = lies(null) || {};
-  const M = { tokens: (Array.isArray(alt.tokens) ? alt.tokens : []).slice(0, 60).map(pruefeToken).filter(Boolean), karten: (Array.isArray(alt.karten) ? alt.karten : []).slice(0, 80).filter(k => k && Number.isFinite(k.x) && Number.isFinite(k.y)).map(k => ({ id: null, name: kurz(k.name, 100), x: k.x, y: k.y, m: pruefeListe(k.m) })), spieler: pruefeListe(alt.spieler) };
+  const M = { tokens: (Array.isArray(alt.tokens) ? alt.tokens : []).slice(0, 60).map(pruefeToken).filter(Boolean), karten: (Array.isArray(alt.karten) ? alt.karten : []).slice(0, 80).filter(k => k && Number.isFinite(k.x) && Number.isFinite(k.y)).map(k => ({ id: null, name: kurz(k.name, 100), x: k.x, y: k.y, m: pruefeListe(k.m), w: pruefeWuerfel(k.w) })), spieler: pruefeListe(alt.spieler) };
   let nr = 0; for (const t of M.tokens) t.id = --nr; // Tokens tragen negative Kennungen, erkannte Karten positive
   const X = { stand: 0, spieler: () => M.spieler, leer: () => !M.tokens.length && !M.karten.length && !M.spieler.length };
-  const sag = () => { X.stand++; merke(M); geaendert(); };
+  // Rückgängig: Vor jeder Änderung von Hand wird der Stand davor aufgehoben
+  let letzter = JSON.stringify(M); const frueher = [];
+  const sag = () => { const s = JSON.stringify(M); if (s !== letzter) { frueher.push(letzter); if (frueher.length > 50) frueher.shift(); letzter = s; } X.stand++; merke(M); geaendert(); };
+  const still = () => { X.stand++; merke(M); letzter = JSON.stringify(M); }; // Änderungen der App selbst, etwa Ausweichen, sind kein eigener Schritt
   const r3 = n => Math.round(n * 1000) / 1000;
   X.tokens = () => M.tokens.map(t => ({ id: t.id, name: t.name, img: t.img, getappt: t.getappt, x: r3(t.x), y: r3(t.y), w: t.getappt ? Math.PI / 2 : 0, lage: 0, m: t.m, n: t.n, wert: t.wert, token: true }));
-  X.counter = id => M.karten.find(k => k.id === id)?.m || [];
+  const wuerfelAls = w => (w?.l || []).map(q => { const z = q.hand ?? q.wert; return z === null ? [q.art, 1, '?'] : z > 0 ? [q.art, z, q.hand !== null || q.sicher ? 'w' : 'u'] : null; }).filter(Boolean), belegt = k => k.m.length || k.w && (k.w.l.length || k.w.art !== '+1/+1'); // die gewählte Art bleibt an der Karte, auch wenn der Würfel kurz weg ist
+  X.counter = id => { const k = M.karten.find(k => k.id === id); return k ? [...k.m, ...wuerfelAls(k.w)] : []; };
+  // Von der Kamera: alle Würfel, die gerade auf dieser Karte liegen (wuerfel.js). Hand-Counter bleiben davon unberührt.
+  X.wuerfel = (id, liste) => {
+    let k = M.karten.find(k => k.id === id); if (!k && !liste.length) return; if (!k) { listeVon(id, true); k = M.karten.find(k => k.id === id); if (!k) return; }
+    const w = k.w ||= { art: '+1/+1', l: [] }, alt = w.l.slice(), nimm = f => { const i = alt.findIndex(f); return i < 0 ? null : alt.splice(i, 1)[0]; }, vorher = liste.map(q => nimm(a => a.nr === q.nr));
+    // Von Hand eingetragene Werte gelten, bis die Kamera sicher eine andere Zahl liest als bisher
+    w.l = liste.map((q, i) => { const a = vorher[i] || nimm(a => a.wert === q.wert) || nimm(() => true); return { nr: q.nr, wert: q.wert, sicher: q.sicher, art: a?.art || w.art, hand: a && a.hand !== null && (!q.sicher || q.wert === a.wert) ? a.hand : null }; });
+    M.karten = M.karten.filter(belegt); still(); if (karte.open && ziel.ids.length === 1 && ziel.ids[0] === id && !karte.contains(document.activeElement?.closest('input'))) male();
+  };
 
   // Freie Stelle suchen: erst in der passenden Zone, dann in den übrigen großen Zonen
   const flaeche = k => { const q = k.getappt; return [(q ? 88 : 63) / 2, (q ? 63 : 88) / 2]; };
@@ -131,63 +152,169 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
       }
       if (s) { delete k.weg; k.x = s.x / b; k.y = s.y / h; if (s.name && s.name !== k.name) { k.name = s.name; neu = true; } continue; }
       if (!er.spuren.length && k.id === null) continue; k.weg ||= jetzt;
-      if (jetzt - k.weg > (k.id === null ? 600000 : 95000)) { M.karten.splice(M.karten.indexOf(k), 1); neu = true; notiz(`Counter entfernt, Karte liegt nicht mehr da: ${k.name || 'unbenannte Karte'} (${text(k.m)})`); }
+      if (jetzt - k.weg > (k.id === null ? 600000 : 95000)) { M.karten.splice(M.karten.indexOf(k), 1); neu = true; if (k.m.length || k.w?.l.length) notiz(`Counter entfernt, Karte liegt nicht mehr da: ${k.name || 'unbenannte Karte'} (${text([...k.m, ...wuerfelAls(k.w)])})`); }
     }
     for (const t of M.tokens) if (!t.fest) { const [u, v] = flaeche(t); // selbst übereinandergelegte Tokens bleiben liegen
       if (er.spuren.some(s => { const f = flaeche(s), x = f[0] + u - Math.abs(s.x - t.x * b), y = f[1] + v - Math.abs(s.y - t.y * h); return !s.fehlt && x > 0 && y > 0 && x * y > 63 * 88 * 0.2; })) { const p = platz(t); if (p[2]) { [t.x, t.y] = p; neu = true; } } }
-    if (neu) { X.stand++; merke(M); }
+    if (neu) still();
   };
 
   /* Token auflegen */
-  const lege = (t, n = 1) => {
+  const ueberKarte = t => { const [u, v] = flaeche(t); return er.spuren.some(s => { const f = flaeche(s); return Math.abs(s.x - t.x * ich.mass.b) < f[0] + u && Math.abs(s.y - t.y * ich.mass.h) < f[1] + v; }); };
+  const lege = (t, n = 1, ort = null) => { // ort: gewünschte Stelle auf dem Feld, sonst sucht die App eine freie
     if (M.tokens.length >= 60) return notiz('Mehr als 60 Tokens gehen nicht. Fass gleiche über „Anzahl“ zusammen.');
-    const k = { ...pruefeToken({ ...t, x: 0, y: 0, m: t.m || [], fest: false }), n, id: --nr }; [k.x, k.y] = platz(k); M.tokens.push(k); notiz(`Token: ${n > 1 ? `${n} × ` : ''}${k.name}`); sag(); return k;
+    const k = { ...pruefeToken({ ...t, x: 0, y: 0, m: t.m || [], fest: false }), n, id: --nr }; [k.x, k.y] = ort || platz(k); M.tokens.push(k); if (ort) { X.bewege(k.id, ...ort); k.fest = ueberKarte(k); } notiz(`Token: ${n > 1 ? `${n} × ` : ''}${k.name}`); sag(); return k;
   };
   const suche = el('input', { placeholder: 'z. B. Treasure oder Zombie', autocomplete: 'off', maxLength: 60 }), anzahl = el('input', { type: 'number', min: 1, max: 999, value: 1, inputMode: 'numeric' }), treffer = el('div', { className: 'tokenliste' }), info = el('p', { className: 'klein' }); info.setAttribute('role', 'status');
   const eigenName = el('input', { maxLength: 40, placeholder: 'Name', ariaLabel: 'Name des eigenen Tokens' }), eigenWert = el('input', { maxLength: 9, placeholder: 'z. B. 3/3', ariaLabel: 'Stärke und Widerstand' });
   const wieViele = () => ganz(Math.round(+anzahl.value), 1, 999, 1);
-  const zeigeTreffer = l => treffer.replaceChildren(...l.map(t => { const bild = el('img', { src: t.klein, alt: '', loading: 'lazy' }), k = el('button', { type: 'button', title: [t.typ, t.regel].filter(Boolean).join('\n'), onclick: () => { lege(t, wieViele()); waehler.close(); } }, bild, el('span', { textContent: `${t.name}${t.wert ? ` ${t.wert}` : ''}` })); return k; }));
-  let lauf = 0;
-  async function lade(f, leer) { const n = ++lauf; info.textContent = 'Suche …'; treffer.replaceChildren(); let l; try { l = await f(); } catch { if (n === lauf) info.textContent = 'Scryfall ist gerade nicht erreichbar. Ein eigenes Token geht trotzdem.'; return; } if (n !== lauf) return; info.textContent = l.length ? 'Antippen legt das Token auf dein Feld. Bilder: Scryfall.' : leer; zeigeTreffer(l); }
-  const zeigeDeck = () => lade(async () => { if (!deckTokens) { const ids = deckIds, a = ids.length ? await frage('/cards/collection', { identifiers: ids.map(id => ({ id })) }) : { data: [] }; if (!a) throw 0; const l = einmalig(a.data.flatMap(seitenAls)); if (ids !== deckIds) return l; deckTokens = l; } return deckTokens; }, deckGeladen ? 'Zu deinem Deck sind keine Tokens hinterlegt. Such oben danach.' : 'Mit geladenem Deck stehen hier gleich die passenden Tokens. Bis dahin such oben danach.');
-  const los = q => { suche.value = q; if (q.trim()) lade(() => sucheTokens(q), 'Kein Token gefunden. Versuch den englischen Namen.'); else zeigeDeck(); };
+  // Zuletzt benutzte Tokens, über Partien hinweg
+  const ZULETZT = 'pt-tokens-zuletzt', benutzt = () => { try { return JSON.parse(localStorage.getItem(ZULETZT) || '[]').map(t => { const p = pruefeToken({ ...t, x: 0, y: 0 }); return p && { ...p, klein: BILD_OK.test(t.klein || '') ? t.klein : p.img }; }).filter(Boolean).slice(0, 8); } catch { return []; } };
+  const merkeToken = t => { const { name, img = null, klein = null, wert = '', kreatur = false } = t; try { localStorage.setItem(ZULETZT, JSON.stringify([{ name, img, klein, wert, kreatur }, ...benutzt().filter(q => q.name !== name || q.img !== img || q.wert !== wert)].slice(0, 8))); } catch { } };
+  const tokenKnopf = (t, nimm) => el('button', { type: 'button', title: [t.typ, t.regel].filter(Boolean).join('\n'), onclick: () => { merkeToken(t); nimm(t); } }, t.klein ? el('img', { src: t.klein, alt: '', loading: 'lazy' }) : el('i'), el('span', { textContent: `${t.name}${t.wert ? ` ${t.wert}` : ''}` }));
+  function sucher(treffer, info, nimm, fertig) {
+    let lauf = 0; const zeige = l => treffer.replaceChildren(...l.map(t => tokenKnopf(t, nimm)));
+    async function lade(f, leer) { const n = ++lauf; info.textContent = 'Suche …'; treffer.replaceChildren(); let l; try { l = await f(); } catch { if (n === lauf) info.textContent = 'Scryfall ist gerade nicht erreichbar. Ein eigenes Token geht trotzdem.'; return; } if (n !== lauf) return; info.textContent = l.length ? fertig : leer; zeige(l); }
+    const zeigeDeck = () => lade(async () => { if (!deckTokens) { const ids = deckIds, a = ids.length ? await frage('/cards/collection', { identifiers: ids.map(id => ({ id })) }) : { data: [] }; if (!a) throw 0; const l = einmalig(a.data.flatMap(seitenAls)); if (ids !== deckIds) return l; deckTokens = l; } return deckTokens; }, deckGeladen ? 'Zu deinem Deck sind keine Tokens hinterlegt. Such oben danach.' : 'Mit geladenem Deck stehen hier gleich die passenden Tokens. Bis dahin such oben danach.');
+    return { zeigeDeck, suche: q => q.trim() ? lade(() => sucheTokens(q), 'Kein Token gefunden. Versuch den englischen Namen.') : zeigeDeck() };
+  }
+  let stelle = null; // Stelle auf dem Feld, an der das nächste Token landen soll
+  const imDialog = sucher(treffer, info, t => { lege(t, wieViele(), stelle); waehler.close(); }, 'Antippen legt das Token auf dein Feld. Bilder: Scryfall.'), zeigeDeck = imDialog.zeigeDeck, los = q => { suche.value = q; imDialog.suche(q); };
   const suchform = el('form', { className: 'tokensuche', onsubmit: e => { e.preventDefault(); los(suche.value); } }, el('label', {}, 'Token suchen', suche), el('label', {}, 'Anzahl', anzahl), el('button', { textContent: 'Suchen' }));
   document.getElementById('tokendialog')?.remove(); document.getElementById('markendialog')?.remove();
   const waehler = dialog('tokendialog', 'Token auflegen', el('h2', { textContent: 'Token auflegen' }), ...(online ? [suchform, el('div', { className: 'schnell' }, kn('Aus meinem Deck', () => los(''), 'haupt'), ...SCHNELL.map(([q, d]) => Object.assign(kn(d && d !== q ? `${q === 'Day Night' ? 'Day/Night' : q}` : q, () => los(q)), { title: d || q }))), info, treffer] : []),
-    el('form', { className: 'tokensuche', onsubmit: e => { e.preventDefault(); const name = eigenName.value.trim(); if (!name) return eigenName.focus(); lege({ name, wert: eigenWert.value, kreatur: !!eigenWert.value.trim() }, online ? wieViele() : 1); eigenName.value = eigenWert.value = ''; waehler.close(); } }, el('label', {}, 'Eigenes Token ohne Bild', eigenName), el('label', {}, 'Werte', eigenWert), el('button', { textContent: 'Auflegen' })),
+    el('form', { className: 'tokensuche', onsubmit: e => { e.preventDefault(); const name = eigenName.value.trim(); if (!name) return eigenName.focus(); const t = { name, wert: eigenWert.value, kreatur: !!eigenWert.value.trim() }; merkeToken(t); lege(t, online ? wieViele() : 1, stelle); eigenName.value = eigenWert.value = ''; waehler.close(); } }, el('label', {}, 'Eigenes Token ohne Bild', eigenName), el('label', {}, 'Werte', eigenWert), el('button', { textContent: 'Auflegen' })),
     kn('Schließen', () => waehler.close()));
-  X.token = () => { anzahl.value = 1; suche.value = ''; waehler.showModal(); if (online) zeigeDeck(); };
+  X.token = (wo = null) => { stelle = Array.isArray(wo) ? wo : null; anzahl.value = 1; suche.value = ''; waehler.showModal(); if (online) zeigeDeck(); };
 
   /* Menü einer Karte, eines Tokens oder für den Spieler */
-  let ziel = null; const karte = dialog('markendialog', 'Counter');
-  function aendere(name, d) {
-    if (ziel.art === 'karte') { // eine Karte ohne Counter hat noch keinen Eintrag
-      let k = M.karten.find(k => k.id === ziel.s.id); if (!k && d > 0) M.karten.push(k = { id: ziel.s.id, name: ziel.s.name || '', x: ziel.s.x / ich.mass.b, y: ziel.s.y / ich.mass.h, m: [] }); ziel.m = k?.m || [];
+  // Gemeint sind immer Kennungen: negativ ein Token, positiv eine erkannte Karte, 'ich' der Spieler selbst
+  let ziel = null, zuletzt = '+1/+1'; const karte = dialog('markendialog', 'Counter');
+  const tokenVon = id => M.tokens.find(t => t.id === id), spurVon = id => er.spuren.find(s => s.id === id);
+  const gibts = id => id === 'ich' || !!(id < 0 ? tokenVon(id) : spurVon(id));
+  const listeVon = (id, anlegen) => {
+    if (id === 'ich') return M.spieler; if (id < 0) return tokenVon(id)?.m || [];
+    let k = M.karten.find(k => k.id === id); const s = spurVon(id); if (!k && anlegen && s) M.karten.push(k = { id, name: s.name || '', x: s.x / ich.mass.b, y: s.y / ich.mass.h, m: [] }); // eine Karte ohne Counter hat noch keinen Eintrag
+    return k?.m || [];
+  };
+  function zaehle(ids, name, d) {
+    for (const id of ids) {
+      const m = listeVon(id, d > 0), q = m.find(q => q[0] === name); if (q) q[1] = Math.min(999, q[1] + d); else if (d > 0 && m.length < 30) m.push([name, 1]);
+      for (let i = m.length; i--;) if (m[i][1] < 1) m.splice(i, 1);
     }
-    const m = ziel.m, q = m.find(q => q[0] === name); if (q) q[1] = Math.min(999, q[1] + d); else if (d > 0 && m.length < 30) m.push([name, 1]);
-    for (let i = m.length; i--;) if (m[i][1] < 1) m.splice(i, 1);
-    if (ziel.art === 'karte') M.karten = M.karten.filter(k => k.m.length);
-    sag(); if (ziel.art === 'spieler') spielerNeu(); male();
+    if (d > 0) zuletzt = name; M.karten = M.karten.filter(belegt); sag(); if (ids.includes('ich')) spielerNeu();
   }
+  // Sind alle getappt, enttappt es alle, sonst tappt es die übrigen
+  function tappe(ids) { const l = ids.map(tokenVon).filter(Boolean), an = l.some(t => !t.getappt); for (const t of l) t.getappt = an; if (l.length) sag(); return l.length; }
+  // Kopien liegen ungetappt und ohne Counter. Das gilt für Tokens, eigene Karten und Karten des Gegners.
+  function kopiere(l) { for (const k of l) lege({ name: k.name, img: k.img, wert: k.wert, kreatur: k.kreatur ?? true }, k.n || 1); }
+  const vorlagen = ids => ids.map(id => id < 0 ? tokenVon(id) : spurVon(id)).filter(k => k?.name && (k.token || k.img));
+  function entferne(ids) { const n = M.tokens.length; M.tokens = M.tokens.filter(t => !ids.includes(t.id)); if (n !== M.tokens.length) sag(); return n - M.tokens.length; }
+  X.zurueck = () => {
+    if (!frueher.length) return false; const vor = JSON.parse(frueher.pop()), jetzt = M.karten;
+    M.tokens = vor.tokens; M.spieler = vor.spieler; M.karten = vor.karten.filter(k => k.id === null || spurVon(k.id) || jetzt.some(q => q.id === k.id)).map(k => { delete k.weg; k.w = null; return k; });
+    for (const q of jetzt) if (q.w) { const k = M.karten.find(k => k.id === q.id); if (k) k.w = q.w; else M.karten.push({ ...q, m: [] }); } M.karten = M.karten.filter(belegt); // Würfel liegen wirklich da, Rückgängig ändert daran nichts
+    still(); geaendert(); spielerNeu(); if (karte.open) { ziel.ids = ziel.ids.filter(gibts); if (ziel.ids.length) male(); else karte.close(); } return true;
+  };
+  X.vergissSchritte = () => { frueher.length = 0; };
+  const aendere = (name, d) => { zaehle(ziel.ids, name, d); male(); };
+
+  /* Mehrere auswählen: am Rechner mit Strg oder Umschalt und Klick, sonst über das Menü */
+  X.wahl = new Set(); X.sammelt = false;
+  const leiste = el('div', { id: 'wahlleiste', hidden: true }); document.getElementById('wahlleiste')?.remove(); document.body.append(leiste); leiste.setAttribute('role', 'toolbar'); leiste.setAttribute('aria-label', 'Ausgewählte Karten');
+  const gewaehlt = () => { for (const id of X.wahl) if (!gibts(id)) X.wahl.delete(id); return [...X.wahl]; };
+  function zeigeWahl() {
+    const ids = gewaehlt(), tokens = ids.some(id => id < 0); X.stand++; wahlNeu(); leiste.hidden = !ids.length && !X.sammelt; if (leiste.hidden) return;
+    const an = (t, f, title) => Object.assign(kn(t, f), { title, disabled: !ids.length }), jetzt = () => gewaehlt();
+    leiste.replaceChildren(el('strong', { textContent: ids.length ? `${ids.length} ausgewählt` : 'Karten und Tokens antippen' }), ...(tokens ? [an('Tappen', () => tappe(jetzt()), 'T')] : []), an('+1/+1', () => zaehle(jetzt(), '+1/+1', 1), '+'), an('Counter …', () => X.menue(jetzt()), 'C'), an('Kopieren', () => kopiere(vorlagen(jetzt())), 'K'),
+      ...(tokens ? [an('Entfernen', () => { entferne(jetzt()); zeigeWahl(); }, 'Entf')] : []), Object.assign(kn('Rückgängig', () => X.zurueck()), { title: 'Strg+Z' }), kn('Fertig', () => X.waehleAb(), 'haupt'));
+  }
+  X.waehle = id => { if (X.wahl.has(id)) X.wahl.delete(id); else X.wahl.add(id); zeigeWahl(); };
+  X.waehleAb = () => { X.wahl.clear(); X.sammelt = false; zeigeWahl(); };
+  // Klick auf eine Karte oder ein Token: Menü, oder dazuwählen
+  X.klick = (id, e) => { if (X.sammelt || e?.ctrlKey || e?.shiftKey || e?.metaKey) X.waehle(id); else X.menue([id]); };
   const frei = el('input', { maxLength: 24, placeholder: 'Anderer Counter', ariaLabel: 'Name eines anderen Counters', autocomplete: 'off' }), liste = el('datalist', { id: 'counternamen' }, ...ALLE.map(value => el('option', { value, label: Object.hasOwn(COUNTER, value) ? COUNTER[value][0] : '' }))); frei.setAttribute('list', 'counternamen');
   const findeName = s => { const k = s.trim().toLowerCase().replace(/[-\s]?(counter|marke)$/, ''); return ALLE.find(n => n.toLowerCase() === k || Object.hasOwn(COUNTER, n) && COUNTER[n][0].toLowerCase() === k && k) || s.trim().slice(0, 24); };
   const freiform = el('form', { className: 'tokensuche', onsubmit: e => { e.preventDefault(); if (frei.value.trim()) { aendere(findeName(frei.value), 1); frei.value = ''; } } }, frei, liste, el('button', { textContent: 'Auflegen' }));
   const raster = l => el('div', { className: 'raster' }, ...l.map(n => { const k = el('button', { type: 'button', title: titel(n).slice(4), onclick: () => aendere(n, 1) }, chip(n), el('span', { textContent: n })); return k; }));
+  // Echte Würfel auf dieser Karte: Art mit einem Klick wählen, Wert bei Bedarf eintragen
+  function wuerfelTeil(id) {
+    const k = M.karten.find(k => k.id === id), w = k?.w; if (!w?.l.length) return [];
+    const fertig = () => { M.karten = M.karten.filter(belegt); still(); geaendert(); male(); };
+    return [el('h3', { textContent: 'Würfel auf der Karte' }), ...w.l.map((q, i) => {
+      const z = q.hand ?? q.wert, feld = el('input', { type: 'number', min: 1, max: 999, value: z ?? '', placeholder: '?', inputMode: 'numeric', ariaLabel: `Zahl auf Würfel ${i + 1}`, onchange: () => { const n = Math.round(+feld.value); q.hand = n > 0 ? Math.min(999, n) : null; fertig(); } });
+      return el('div', { className: 'wuerfelzeile' }, el('label', {}, 'Zahl', feld), ...FUER_KARTEN.map(n => { const b = Object.assign(kn('', () => { q.art = w.art = n; fertig(); }), { title: titel(n).slice(4), ariaLabel: `Würfel zählt als ${n}` }); b.setAttribute('aria-pressed', q.art === n); b.append(chip(n)); return b; }), kn('Kein Würfel', () => { w.l.splice(i, 1); keinWuerfel(id); fertig(); }),
+        ...(q.hand === null && !q.sicher ? [el('p', { className: 'klein', textContent: z === null ? 'Diese Zahl kann die Kamera nicht lesen. Trag sie bitte ein.' : 'Die Kamera ist sich bei dieser Zahl nicht sicher. Tippe sie ein, wenn sie nicht stimmt.' })] : []));
+    })];
+  }
   function male() {
-    const t = ziel.art === 'token' ? ziel.t : null, s = ziel.art === 'karte' ? ziel.s : null, name = t?.name || s?.name || (s ? 'Noch nicht erkannte Karte' : 'Counter auf dir'), img = t?.img || s?.img, tu = f => () => { f(); sag(); male(); };
+    const ids = ziel.ids, mehrere = ids.length > 1, id = ids[0], t = !mehrere && id < 0 ? tokenVon(id) : null, s = !mehrere && id > 0 ? spurVon(id) || ziel.s : null, spieler = id === 'ich';
+    const name = mehrere ? `${ids.length} Karten` : t?.name || s?.name || (s ? 'Noch nicht erkannte Karte' : 'Counter auf dir'), img = t?.img || s?.img, tu = f => () => { f(); sag(); male(); };
     const stufe = (was, zahl, minus, plus, z) => el('div', { className: 'stufe' }, z, el('span', { textContent: was }), Object.assign(kn('−', minus), { ariaLabel: `${was} verringern` }), el('strong', { textContent: zahl }), Object.assign(kn('+', plus), { ariaLabel: `${was} erhöhen` }));
-    const tun = t ? [kn(t.getappt ? 'Enttappen' : 'Tappen', tu(() => { t.getappt = !t.getappt; }), 'haupt'), ...(t.n > 1 ? [kn('Eins abtrennen', () => { if (lege(t)) t.n--; sag(); male(); })] : []), kn('Duplizieren', () => { lege(t, t.n); male(); }), kn('Entfernen', () => { M.tokens.splice(M.tokens.indexOf(t), 1); sag(); karte.close(); })]
-      : s ? [...(s.name && s.img ? [kn('Gegner groß zeigen', () => { zeigeGegner(s.name); karte.close(); }), kn('Als Token kopieren', () => { lege({ name: s.name, img: s.img, kreatur: true }); karte.close(); })] : []), kn(s.name ? 'Name korrigieren' : 'Karte benennen', () => { karte.close(); korrigiere(s); })] : [];
-    const alt = karte.scrollTop;
+    const kopie = kn(t ? 'Kopieren' : 'Als Token kopieren', () => { kopiere(vorlagen(ids)); karte.close(); }), sammeln = kn('Weitere auswählen', () => { karte.close(); X.sammelt = true; X.wahl.add(id); zeigeWahl(); }), weg = kn('Entfernen', () => { entferne(ids); if (X.wahl.size) zeigeWahl(); karte.close(); });
+    const tappen = kn(ids.some(i => tokenVon(i) && !tokenVon(i).getappt) ? 'Tappen' : 'Enttappen', () => { tappe(ids); male(); }, 'haupt');
+    const tun = mehrere ? [...(ids.some(i => i < 0) ? [tappen] : []), kopie, ...(ids.some(i => i < 0) ? [weg] : [])]
+      : t ? [tappen, ...(t.n > 1 ? [kn('Eins abtrennen', () => { if (M.tokens.length < 60) t.n--; lege(t); male(); })] : []), kopie, weg, sammeln]
+      : s ? [...(s.name && s.img ? [kn('Gegner groß zeigen', () => { zeigeGegner(s.name); karte.close(); }), kopie] : []), kn(s.name ? 'Name korrigieren' : 'Karte benennen', () => { karte.close(); korrigiere(s); }), sammeln] : [];
+    const summe = new Map(); for (const i of ids) for (const [n, z] of listeVon(i)) summe.set(n, [...(summe.get(n) || []), z]);
+    const zahl = l => { const a = l.length < ids.length ? 0 : Math.min(...l), b = Math.max(...l); return a === b ? a : `${a}–${b}`; }, alt = karte.scrollTop;
     karte.replaceChildren(el('div', { className: 'markenkopf' }, ...(img ? [el('img', { src: img, alt: name })] : []), el('div', {}, el('h2', { textContent: name }), ...(t?.wert && !img ? [el('p', { textContent: t.wert })] : []), el('div', { className: 'schnell' }, ...tun), ...(t ? [stufe('Anzahl', t.n, tu(() => { t.n = Math.max(1, t.n - 1); }), tu(() => { t.n = Math.min(999, t.n + 1); }), '')] : []),
-      ...ziel.m.map(([n, z]) => stufe(n, z, () => aendere(n, -1), () => aendere(n, 1), chip(n))))),
-      el('h3', { textContent: 'Counter auflegen' }), ...(ziel.art === 'spieler' ? [raster(FUER_SPIELER), el('p', { className: 'klein', textContent: 'Gift zählst du wie bisher rechts bei deinen Lebenspunkten.' })] : [raster(FUER_KARTEN), el('h3', { textContent: 'Fähigkeiten als Counter' }), raster(SCHLUESSELWORT)]), freiform, kn('Fertig', () => karte.close(), 'haupt'));
+      ...[...summe].map(([n, l]) => stufe(n, zahl(l), () => aendere(n, -1), () => aendere(n, 1), chip(n))))),
+      ...(s ? wuerfelTeil(id) : []), el('h3', { textContent: 'Counter auflegen' }), ...(spieler ? [raster(FUER_SPIELER), el('p', { className: 'klein', textContent: 'Gift zählst du wie bisher rechts bei deinen Lebenspunkten.' })] : [raster(FUER_KARTEN), el('h3', { textContent: 'Fähigkeiten als Counter' }), raster(SCHLUESSELWORT)]), freiform,
+      el('div', { className: 'schnell' }, Object.assign(kn('Rückgängig', () => X.zurueck()), { disabled: !frueher.length, title: 'Strg+Z' }), kn('Fertig', () => karte.close(), 'haupt')));
     karte.scrollTop = alt;
   }
-  const oeffne = z => { if (karte.open) return; ziel = z; frei.value = ''; male(); karte.showModal(); };
-  X.menueKarte = s => oeffne({ art: 'karte', s, m: X.counter(s.id) }); X.menueToken = id => { const t = M.tokens.find(t => t.id === id); if (t) oeffne({ art: 'token', t, m: t.m }); }; X.menueSpieler = () => oeffne({ art: 'spieler', m: M.spieler });
+  X.menue = ids => { ids = ids.filter(gibts); if (karte.open || !ids.length) return; ziel = { ids, s: spurVon(ids[0]) }; frei.value = ''; male(); karte.showModal(); }; X.menueSpieler = () => X.menue(['ich']);
+
+  /* Rechtsklick auf dem Spielfeld: auf freier Stelle ein Token genau dort, auf einer Karte ihre Aktionen samt Taste */
+  document.getElementById('feldmenue')?.remove(); const feldmenue = dialog('feldmenue', 'Aktionen'); feldmenue.addEventListener('contextmenu', e => { e.preventDefault(); if (e.target === feldmenue) feldmenue.close(); });
+  let punkt = { x: 0, y: 0 }; // das Menü bleibt im Fenster, auch wenn Suchtreffer es wachsen lassen
+  const rueckeZurecht = () => { if (feldmenue.open) Object.assign(feldmenue.style, { left: Math.max(8, Math.min(punkt.x, innerWidth - feldmenue.offsetWidth - 8)) + 'px', top: Math.max(8, Math.min(punkt.y, innerHeight - feldmenue.offsetHeight - 8)) + 'px' }); };
+  new ResizeObserver(rueckeZurecht).observe(feldmenue);
+  const oeffneBei = (e, ...inhalt) => { punkt = { x: e.clientX, y: e.clientY }; feldmenue.replaceChildren(...inhalt); feldmenue.showModal(); rueckeZurecht(); };
+  // z: Karte unter dem Zeiger wie bei den Tasten oder null, ort: Stelle auf dem eigenen Feld oder null
+  X.rechtsklick = (e, z, ort) => {
+    if (document.querySelector('dialog[open]')) return;
+    if (!z) {
+      const nimm = t => { feldmenue.close(); lege(t, ganz(Math.round(+zahl.value), 1, 999, 1), ort); }, liste = el('div', { className: 'tokenliste' }), info = el('p', { className: 'klein' }), zahl = el('input', { type: 'number', min: 1, max: 999, value: 1, inputMode: 'numeric' }), feld = el('input', { placeholder: 'z. B. Treasure', autocomplete: 'off', maxLength: 60 }); info.setAttribute('role', 'status');
+      const alte = benutzt(), s = sucher(liste, info, nimm, 'Bilder: Scryfall'), kopf = el('h3', { textContent: 'Aus deinem Deck' });
+      oeffneBei(e, ...(online ? [el('form', { className: 'tokensuche', onsubmit: a => { a.preventDefault(); kopf.textContent = feld.value.trim() ? 'Gefunden' : 'Aus deinem Deck'; s.suche(feld.value); } }, el('label', {}, 'Token suchen', feld), el('label', {}, 'Anzahl', zahl), el('button', { textContent: 'Suchen' }))] : []),
+        ...(alte.length ? [el('h3', { textContent: 'Zuletzt benutzt' }), el('div', { className: 'tokenliste kurz' }, ...alte.map(t => tokenKnopf(t, nimm)))] : []), ...(online ? [kopf, info, liste] : []),
+        el('div', { className: 'schnell' }, kn('Eigenes Token …', () => { feldmenue.close(); X.token(ort); }), Object.assign(kn('Rückgängig', () => { feldmenue.close(); X.zurueck(); }), { disabled: !frueher.length })));
+      if (online) { s.zeigeDeck(); if (e.pointerType !== 'touch') feld.focus(); } return;
+    }
+    const wahl = gewaehlt(), ids = z.fremd ? [] : wahl.includes(z.id) ? wahl : [z.id], q = z.fremd ? fremde(z.id) : null, tokens = ids.filter(i => i < 0), s = ids.length === 1 && ids[0] > 0 ? spurVon(ids[0]) : null; if (!q && !ids.some(gibts)) return;
+    const p = (t, taste, f, aus) => el('button', { type: 'button', disabled: !!aus, onclick: () => { feldmenue.close(); f(); } }, el('span', { textContent: t }), ...(taste ? [el('kbd', { textContent: taste })] : []));
+    const name = q ? q.name || 'Noch nicht erkannte Karte' : ids.length > 1 ? `${ids.length} ausgewählt` : (tokenVon(ids[0]) || s)?.name || 'Noch nicht erkannte Karte', vorl = q ? q.name && (q.img || q.token) ? [q] : [] : vorlagen(ids);
+    oeffneBei(e, el('h3', { textContent: name }), ...(q ? [] : [...(tokens.length ? [p(tokens.some(i => !tokenVon(i).getappt) ? 'Tappen' : 'Enttappen', 'T', () => tappe(ids))] : []), p('+1/+1-Counter auflegen', '+', () => zaehle(ids, '+1/+1', 1)), p('+1/+1-Counter wegnehmen', '−', () => zaehle(ids, '+1/+1', -1), !ids.some(i => listeVon(i).some(m => m[0] === '+1/+1'))), p('Alle Counter …', 'C', () => X.menue(ids)), ...(zuletzt === '+1/+1' ? [] : [p(`Noch einmal ${zuletzt}`, 'L', () => zaehle(ids, zuletzt, 1))])]),
+      p(tokens.length && tokens.length === ids.length ? 'Kopieren' : 'Als Token kopieren', 'K', () => kopiere(vorl), !vorl.length), ...(tokens.length ? [p('Entfernen', 'Entf', () => { entferne(ids); if (X.wahl.size) zeigeWahl(); })] : []),
+      ...(s ? [p(s.name ? 'Name korrigieren' : 'Karte benennen', '', () => korrigiere(s))] : []), ...(q || ids.length > 1 ? [] : [p(X.wahl.has(ids[0]) ? 'Aus der Auswahl nehmen' : 'Auswählen', 'Strg + Klick', () => X.waehle(ids[0]))]), p('Rückgängig', 'Strg + Z', () => X.zurueck(), !frueher.length), p('Alle Tastenkürzel', '?', () => X.hilfe()));
+  };
+
+  /* Tastenkürzel: gelten für die Karte unter dem Mauszeiger, ohne Klick. Steht sie in der Auswahl, gelten sie für die ganze Auswahl. */
+  const TASTEN = [['T', 'Token tappen oder enttappen'], ['+  −', '+1/+1-Counter auflegen oder wegnehmen'], ['C', 'Alle Counter zur Auswahl öffnen'], ['L', 'Den zuletzt gewählten Counter noch einmal auflegen'], ['K', 'Kopie als Token auf dein Feld legen, auch von Karten des Gegners'], ['Entf', 'Token entfernen'], ['Strg + Z', 'Letzten Schritt zurücknehmen'], ['Strg + Klick', 'Mehrere auswählen und zusammen bearbeiten'], ['Rechtsklick', 'Auf freier Stelle: Token dort anlegen. Auf einer Karte: alle Aktionen'], ['A', 'Alle eigenen Tokens auswählen'], ['Esc', 'Auswahl aufheben'], ['?', 'Diese Übersicht']];
+  document.getElementById('tastendialog')?.remove();
+  const hilfe = dialog('tastendialog', 'Tastenkürzel', el('h2', { textContent: 'Tastenkürzel' }), el('p', { textContent: 'Zeig mit der Maus auf ein Token oder eine Karte und drück die Taste. Klicken musst du nicht.' }), el('dl', {}, ...TASTEN.flatMap(([k, was]) => [el('dt', {}, el('kbd', { textContent: k })), el('dd', { textContent: was })])),
+    el('p', { className: 'klein', textContent: 'Echte Karten tappst du am Tisch, die Kamera sieht das. Hältst du die Maustaste auf einer Karte gedrückt, sehen sie beide groß.' }), kn('Schließen', () => hilfe.close(), 'haupt'));
+  X.hilfe = () => { if (!document.querySelector('dialog[open]')) hilfe.showModal(); };
+  X.kurz = id => id < 0 ? 'T tappen · + − Counter · C Auswahl · K Kopie · ? alle' : '+ − Counter · C Auswahl · K Kopie als Token · ? alle';
+  taste = e => {
+    const offen = document.querySelector('dialog[open]'), f = e.target; if (e.defaultPrevented || e.isComposing || offen && offen !== karte || f.closest?.('input:not([type=checkbox]):not([type=range]),textarea,select,[contenteditable]')) return;
+    const zurueck = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z', u = unter(); if (u === false && !offen) return; // nur wo das Feld zu sehen ist
+    if (zurueck) { e.preventDefault(); return void X.zurueck(); } if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key === '−' ? '-' : e.key.length === 1 ? e.key.toLowerCase() : e.key, wahl = gewaehlt(), eigen = u && !u.fremd && gibts(u.id) ? u.id : null;
+    const ids = offen ? ziel.ids : eigen !== null ? wahl.includes(eigen) ? wahl : [eigen] : u ? [] : wahl;
+    if (e.repeat && k !== '+' && k !== '-') return;
+    const mach = f => { e.preventDefault(); f(); if (karte.open && ziel) { ziel.ids = ziel.ids.filter(gibts); if (ziel.ids.length) male(); else karte.close(); } };
+    if (k === '?') return mach(X.hilfe); if (k === 'Escape') { if (!offen && (wahl.length || X.sammelt)) mach(X.waehleAb); return; }
+    if (k === 'a' && !offen) return mach(() => { for (const t of M.tokens) X.wahl.add(t.id); if (M.tokens.length) zeigeWahl(); });
+    if (k === 'k' && u?.fremd && !offen) return mach(() => { const q = fremde(u.id); if (q?.name && (q.img || q.token)) kopiere([q]); });
+    if (!ids.length) return;
+    if (k === 't') mach(() => tappe(ids)); else if (k === '+') mach(() => zaehle(ids, '+1/+1', 1)); else if (k === '-') mach(() => zaehle(ids, '+1/+1', -1)); else if (k === 'l') mach(() => zaehle(ids, zuletzt, 1));
+    else if (k === 'c') { e.preventDefault(); if (offen) karte.close(); else X.menue(ids); } else if (k === 'k') mach(() => kopiere(vorlagen(ids))); else if (k === 'Delete') mach(() => { entferne(ids); if (X.wahl.size) zeigeWahl(); });
+  };
   X.bewege = (id, x, y) => { const t = M.tokens.find(t => t.id === id); if (!t) return; const [u, v] = flaeche(t), { b, h } = ich.mass; t.x = Math.min(1 - u / b, Math.max(u / b, x)); t.y = Math.min(1 - v / h, Math.max(v / h, y)); return t; };
-  X.abgelegt = id => { const t = M.tokens.find(t => t.id === id); if (t) { const [u, v] = flaeche(t); t.fest = er.spuren.some(s => { const f = flaeche(s); return Math.abs(s.x - t.x * ich.mass.b) < f[0] + u && Math.abs(s.y - t.y * ich.mass.h) < f[1] + v; }); M.tokens.push(M.tokens.splice(M.tokens.indexOf(t), 1)[0]); } sag(); };
+  X.abgelegt = id => { const t = M.tokens.find(t => t.id === id); if (t) { t.fest = ueberKarte(t); M.tokens.push(M.tokens.splice(M.tokens.indexOf(t), 1)[0]); } sag(); };
   X.enttappe = () => { for (const t of M.tokens) t.getappt = false; sag(); };
   X.raeumeAb = () => { M.tokens = []; M.karten = []; M.spieler = []; sag(); spielerNeu(); };
   return X;
