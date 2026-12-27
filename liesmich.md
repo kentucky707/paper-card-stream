@@ -21,11 +21,17 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 
 **Tokens und Counter:** Unter „Tokens und Counter“ legst du virtuelle Tokens auf dein Feld, vorgeschlagen passend zum geladenen Deck oder über die Suche (Bilder von Scryfall), auch als Kopie einer liegenden Karte. Karte oder Token antippen, um Counter aufzulegen. Counter wandern mit der erkannten Karte mit und verschwinden, wenn sie länger als etwa eineinhalb Minuten nicht mehr daliegt. Tokens weichen echten Karten aus. Die App rechnet und prüft nichts. Die Zeichen auf den Countern sind eigene Zeichnungen, weil Wizards die Verwendung seiner Symbole in Fanprojekten nicht erlaubt.
 
-**Auf Karten zeigen:** Unter „Gegner“ eine Karte antippen markiert sie auf beiden Seiten. Die Markierung folgt der Karte und verschwindet, wenn du sie erneut oder eine freie Fläche antippst.
+**Tisch:** Oben liegt das Feld des Gegenübers, unten das eigene, die Kreaturen beider Seiten treffen sich in der Mitte. Dazwischen stehen Namen, Lebenspunkte und wer am Zug ist. „Eigenes Feld“ blendet die untere Hälfte aus, dann wird das Feld des Gegenübers größer. Eine eigene Karte antippen öffnet Counter und Tokens.
+
+**Pfeile:** Mit der Maus von einer Karte zu einer anderen oder zu einem Namen ziehen. Am Touchscreen vorher „Pfeil ziehen“ wählen. Beide sehen die Pfeile. Antippen oder dieselbe Strecke noch einmal ziehen entfernt einen Pfeil, beim Zugwechsel verschwinden alle. Sie zeigen nur, die App wertet sie nicht aus.
+
+**Lebenspunkte, Züge und nächste Partie:** Jede Änderung der Lebenspunkte erscheint bei beiden mit der Differenz und steht danach im Verlauf. Der Zugwechsel wird groß angesagt und steht im Titel des Browser-Tabs. Vor dem ersten Zug lässt sich ändern, wer beginnt. „Nächste Partie“ fragt das Gegenüber und setzt dann bei beiden Lebenspunkte, Zähler, Tokens, Counter und Pfeile zurück. Kamera, Zonen und Deck bleiben, es beginnt der andere.
+
+**Auf Karten zeigen:** Unter „Tisch“ eine Karte des Gegenübers antippen markiert sie auf beiden Seiten. Die Markierung folgt der Karte und verschwindet, wenn du sie erneut oder eine freie Fläche antippst.
 
 **Verbindung:** Bild und Ton laufen per WebRTC, möglichst direkt zwischen den Geräten. Zum Finden dient der kostenlose PeerJS-Vermittlungsserver. Einen eigenen Server oder TURN trägst du in `config.js` ein.
 
-**Videochat:** In der Seitenleiste schaltest du Webcam und Mikrofon getrennt ein, beides ist am Anfang aus. Gefilmt wird mit der Webcam des Spielgeräts, das Handy filmt weiter den Tisch. Das Bild sitzt in der Seitenleiste und verdeckt keine Karten. Du kannst es frei verschieben, an der Ecke vergrößern, wieder an den Rand setzen oder ausblenden. Ausgeblendet wird es auch nicht übertragen. Es ist auf 480 × 360 Bildpunkte, 15 Bilder und 200 kbit pro Sekunde begrenzt, damit das Tischbild Vorrang behält.
+**Videochat:** Der letzte Schritt der Einrichtung schaltet Mikrofon und Webcam ein, in der Seitenleiste lassen sie sich einzeln umschalten. Ohne deinen Klick bleibt beides aus. Lädst du die Seite im selben Spiel neu, gilt deine letzte Wahl weiter. Gefilmt wird mit der Webcam des Spielgeräts, das Handy filmt weiter den Tisch. Das Bild sitzt in der Seitenleiste und verdeckt keine Karten. Du kannst es frei verschieben, an der Ecke vergrößern, wieder an den Rand setzen oder ausblenden. Ausgeblendet wird es auch nicht übertragen. Es ist auf 480 × 360 Bildpunkte, 15 Bilder und 200 kbit pro Sekunde begrenzt, damit das Tischbild Vorrang behält.
 
 **Würfeln und Münze werfen:** Das Ergebnis wird beim Werfenden gezogen und übertragen. Beide sehen denselben Wurf etwa drei Sekunden auf dem Spielfeld, danach steht er im Verlauf. Eigene Würfe kommen von unten, die des Gegenübers von oben.
 
@@ -47,6 +53,8 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 | `matte.js` | Matte mit Eckmarkern als SVG |
 | `probe.js` | Probetisch mit simulierter Kamera |
 | `app.js` | Oberfläche |
+| `pfeile.js` | Pfeile auf dem Tisch zeichnen und prüfen |
+| `tisch.css` | Gemeinsamer Tisch, Lebenspunkte, Zugansage |
 | `wurf.js`, `wurf.css` | Animation für W20 und Münze auf dem Spielfeld |
 | `gift.svg` | Eigenes Zeichen für den Giftzähler, nicht das von Wizards |
 | `nachschlag.js` | Magic-Regeln zum Nachschlagen, ohne Einfluss auf das Spiel |
