@@ -1,0 +1,14 @@
+/* W20 und Münze: liegen kurz über den Karten, lassen Klicks durch und verschwinden von selbst. */
+.wurf{position:absolute;left:50%;width:0;height:0;z-index:25;pointer-events:none;--farbe:#4fd6c4;--schrift:#08302b}.wurf.gegner{--farbe:#f8ecdc;--schrift:#5a1420}
+.lauf,.sprung,.dreher,.w20{position:absolute;width:0;height:0}.lauf{will-change:transform}.sprung{perspective:900px}.dreher,.w20,.muenze{transform-style:preserve-3d}.dreher{will-change:transform}
+.wurfschatten{position:absolute;border-radius:50%;background:radial-gradient(#000c 35%,#0000 70%);transform:translate(7%,12%) scale(1.25)}
+.w20seite{position:absolute;transform-origin:50% 66.667%;clip-path:polygon(50% 0,100% 100%,0 100%);background-color:var(--farbe);backface-visibility:hidden;color:var(--schrift);font-weight:800;line-height:1;font-variant-numeric:lining-nums}
+.w20seite span{position:absolute;left:0;right:0;top:66.667%;transform:translateY(-50%);text-align:center}.w20seite.strich span{text-decoration:underline;text-decoration-thickness:.09em;text-underline-offset:.1em}
+.muenze,.muenzseite,.muenzrand{position:absolute;border-radius:50%}.muenzseite,.muenzrand{inset:0}.muenzrand{background:#a87a1c}
+.muenzseite{display:grid;place-items:center;backface-visibility:hidden;color:#5c3d05;font:800 1em/1 Georgia,serif;background:radial-gradient(circle at 34% 26%,#fff3c4,#ffcf5c 45%,#d79f2c);box-shadow:inset 0 0 0 .07em #b98420,inset 0 0 0 .12em #ffe7a0}
+.muenzseite.kopf::before{content:"";width:58%;height:62%;background:currentColor;-webkit-mask:var(--kopf) center/contain no-repeat;mask:var(--kopf) center/contain no-repeat;--kopf:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2c-5 0-8.500 3.600-8.500 8.600 0 3.600 1.700 6.800 4.200 8.500v2.400C6.500 22.700 3 25.500 2.500 30h27c-.5-4.500-4-7.300-9.200-8.500v-2.400c2.500-1.700 4.200-4.900 4.200-8.500C24.500 5.600 21 2 16 2z'/%3E%3C/svg%3E")}
+.wurftext{position:absolute;left:0;transform:translateX(-50%) scale(.8);width:max-content;max-width:min(80vw,420px);padding:5px 14px;border-radius:999px;background:#2b0c12f2;border:2px solid var(--farbe);color:var(--text);font-size:18px;font-weight:650;text-align:center;opacity:0}
+.wurftext.da{opacity:1;transform:translateX(-50%);transition:opacity .15s,transform .2s}
+@media(prefers-reduced-motion:reduce){.wurftext.da{transition:none}}
+/* Zeichen vor dem Giftzähler */
+.zaehler-gift::before{content:"";display:inline-block;width:20px;height:20px;margin-right:6px;vertical-align:-4px;background:url(gift.svg) center/contain no-repeat}

@@ -13,11 +13,21 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 **Feld einrichten („Mein Feld“):**
 1. Feld: Ohne Matte ist das ganze Kamerabild dein Feld. „Bild drehen“ dreht das Kamerabild in Vierteldrehungen (hochkant ankommende Bilder werden automatisch quer gelegt), Ecken, Kanten, Mittelpunkt und „Feld ±1°“ richten das Feld genau aus. Danach leeres Feld und Kartengröße neu erfassen. Mit gedruckter Matte oder Eckmarkern richtet es sich selbst aus.
 2. Zonen: richten sich nach der gemessenen Kartengröße. Verschieben an der Fläche, Größe ändern an allen Ecken und Kanten, dazu umbenennen, ausblenden, neue anlegen.
-3. Karten: leeres Feld merken, ohne Matte einmal eine einzelne Karte hinlegen (Maßstab), Deckliste laden.
+3. Karten: leeres Feld merken, ohne Matte einmal eine einzelne Karte hinlegen (Maßstab), Deck wählen.
+
+**Meine Decks:** Decklisten mit Namen und Spielart speichern. Karten kommen einzeln über die Suche oder als eingefügte Textliste dazu, je Karte lassen sich Menge und gedruckte Ausgabe (Scryfall) wählen. Auf der Startseite ist das zuletzt gespielte Deck der gewählten Spielart vorausgewählt, im Spiel wechselst du es unter „3. Karten“. Die Decks liegen nur im Speicher dieses Browsers. „Per Kamera einlesen“ erkennt einzelne Karten über das gekoppelte Handy oder die Kamera des Geräts, ohne Kosten und ohne Bilder zu verschicken. Neue Sets kennt es erst, wenn `werkzeug/verzeichnis.py` neu gelaufen ist. „Exportieren“ und „Importieren“ übertragen sie als Datei auf ein anderes Gerät oder sichern sie.
 
 **Erkennung:** läuft im Browser des Spielers, dem die Karten gehören. Verglichen wird nur mit der eigenen Deckliste. Karten müssen nicht einzeln zugeordnet werden. Leserichtung und ein farbiger Hüllenrand werden mitgeprüft. Offene oder falsche Karten antippen und benennen, das Aussehen wird gemerkt. Unerkannte Karten zeigt das digitale Spielbrett als Foto mit gestricheltem Rand, leeren Tisch nie. Lichtwechsel werden laufend herausgerechnet. Eine erkannte Karte wird verfolgt und behält Namen und Kennung, wenn sie getappt, verschoben oder kurz verdeckt wird. Standardländer erkennt die App am Manasymbol, die Illustration auf dem Spielbrett kann abweichen. Von Stapeln wird meist nur die oberste Karte erkannt.
 
+**Tokens und Counter:** Unter „Tokens und Counter“ legst du virtuelle Tokens auf dein Feld, vorgeschlagen passend zum geladenen Deck oder über die Suche (Bilder von Scryfall), auch als Kopie einer liegenden Karte. Karte oder Token antippen, um Counter aufzulegen. Counter wandern mit der erkannten Karte mit und verschwinden, wenn sie länger als etwa eineinhalb Minuten nicht mehr daliegt. Tokens weichen echten Karten aus. Die App rechnet und prüft nichts. Die Zeichen auf den Countern sind eigene Zeichnungen, weil Wizards die Verwendung seiner Symbole in Fanprojekten nicht erlaubt.
+
+**Auf Karten zeigen:** Unter „Gegner“ eine Karte antippen markiert sie auf beiden Seiten. Die Markierung folgt der Karte und verschwindet, wenn du sie erneut oder eine freie Fläche antippst.
+
 **Verbindung:** Bild und Ton laufen per WebRTC, möglichst direkt zwischen den Geräten. Zum Finden dient der kostenlose PeerJS-Vermittlungsserver. Einen eigenen Server oder TURN trägst du in `config.js` ein.
+
+**Videochat:** In der Seitenleiste schaltest du Webcam und Mikrofon getrennt ein, beides ist am Anfang aus. Gefilmt wird mit der Webcam des Spielgeräts, das Handy filmt weiter den Tisch. Das Bild sitzt in der Seitenleiste und verdeckt keine Karten. Du kannst es frei verschieben, an der Ecke vergrößern, wieder an den Rand setzen oder ausblenden. Ausgeblendet wird es auch nicht übertragen. Es ist auf 480 × 360 Bildpunkte, 15 Bilder und 200 kbit pro Sekunde begrenzt, damit das Tischbild Vorrang behält.
+
+**Würfeln und Münze werfen:** Das Ergebnis wird beim Werfenden gezogen und übertragen. Beide sehen denselben Wurf etwa drei Sekunden auf dem Spielfeld, danach steht er im Verlauf. Eigene Würfe kommen von unten, die des Gegenübers von oben.
 
 **Ausgeblendete Zonen** werden beim Gegenüber nicht angezeigt und nicht als erkannte Karten übertragen. Im Videobild sind sie technisch enthalten.
 
@@ -27,10 +37,18 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 | `bild.js` | Zeichnet das entzerrte Bild (WebGL) |
 | `erkennung.js` | Findet Karten und vergleicht sie mit dem Deck |
 | `karten.js` | Deckliste und Kartenbilder von Scryfall |
+| `marken.js` | Virtuelle Tokens und Counter |
+| `decks.js` | „Meine Decks“: speichern, auswählen, Export und Import |
+| `einlesen.js` | Karten per Kamera ins Deck aufnehmen |
+| `kartensuche.js` | Sucht eine gefilmte Karte unter allen Karten (läuft als Worker) |
+| `daten/karten.bin` | Fingerabdrücke aller Kartenbilder, erzeugt von `werkzeug/verzeichnis.py` |
 | `netz.js` | Räume und Verbindungen |
+| `gesicht.js`, `gesicht.css` | Videochat |
 | `matte.js` | Matte mit Eckmarkern als SVG |
 | `probe.js` | Probetisch mit simulierter Kamera |
 | `app.js` | Oberfläche |
+| `wurf.js`, `wurf.css` | Animation für W20 und Münze auf dem Spielfeld |
+| `gift.svg` | Eigenes Zeichen für den Giftzähler, nicht das von Wizards |
 | `nachschlag.js` | Magic-Regeln zum Nachschlagen, ohne Einfluss auf das Spiel |
 
 Fremde Bibliotheken in `vendor/`: PeerJS, js-aruco2, qrcode-generator (alle MIT). Kartendaten und -bilder: Scryfall. Inoffizielles Fanprojekt, nicht von Wizards of the Coast.
