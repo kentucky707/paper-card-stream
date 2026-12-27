@@ -3,15 +3,16 @@ const DECKMODI = { standard: 'Standard', commander: 'Commander' };
 const Decks = (() => {
   const $ = id => document.getElementById(id), el = (t, a = {}, ...k) => { const e = Object.assign(document.createElement(t), a); e.append(...k); return e; };
   const lies = (k, d) => { try { return JSON.parse(localStorage.getItem('pt-' + k)) ?? d; } catch { return d; } };
-  const schreibe = (k, v) => { try { localStorage.setItem('pt-' + k, JSON.stringify(v)); return true; } catch { return false; } };
-  const VOLL = 'Speichern hat nicht geklappt. Der Speicher dieses Browsers ist voll oder gesperrt.', MAX = 200;
+  const schreibe = (k, v) => { try { const t = JSON.stringify(v); localStorage.setItem('pt-' + k, t); return localStorage.getItem('pt-' + k) === t; } catch { return false; } };
+  const VOLL = 'Speichern hat NICHT geklappt. Der Speicher dieses Browsers ist voll oder gesperrt. Schließ dieses Fenster nicht und kopiere deine Liste zur Sicherheit heraus.', MAX = 200, KORBTAGE = 30;
   // Auch für Dateien von anderen: nur bekannte Felder in erwarteter Form übernehmen
   const pruefe = d => d && typeof d.name === 'string' && typeof d.text === 'string' && d.name.trim() && d.text.trim() && d.text.length <= 50000
-    ? { id: typeof d.id === 'string' && /^[\w-]{1,40}$/.test(d.id) ? d.id : neueId(), name: d.name.trim().slice(0, 60), modus: Object.hasOwn(DECKMODI, d.modus) ? d.modus : 'commander', text: d.text, zeit: Number.isFinite(d.zeit) ? d.zeit : 0 } : null;
+    ? { id: typeof d.id === 'string' && /^[\w-]{1,40}$/.test(d.id) ? d.id : neueId(), name: d.name.trim().slice(0, 60), modus: Object.hasOwn(DECKMODI, d.modus) ? d.modus : 'commander', text: d.text, zeit: Number.isFinite(d.zeit) ? d.zeit : 0, ahnen: (Array.isArray(d.ahnen) ? d.ahnen : []).filter(Number.isFinite).slice(-30) } : null;
   const neueId = () => [...crypto.getRandomValues(new Uint32Array(2))].map(n => n.toString(36)).join('');
 
   function liste() {
     let l = lies('decks', null);
+    if (!Array.isArray(l) && localStorage.getItem('pt-decks')) { try { localStorage.setItem('pt-decks-kaputt', localStorage.getItem('pt-decks')); localStorage.removeItem('pt-decks'); } catch { } } // unlesbaren Bestand aufheben, die Zweitkopie springt ein
     if (!Array.isArray(l)) { // Deckliste aus älteren Versionen übernehmen
       l = []; const text = lies('deck', '');
       if (typeof text === 'string' && text.trim()) l.push(pruefe({ id: neueId(), name: 'Mein Deck', modus: zaehleKarten(text) >= 90 ? 'commander' : lies('modus', 'commander'), text, zeit: Date.now() }));
@@ -20,10 +21,44 @@ const Decks = (() => {
     return l.map(pruefe).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
   }
   const hole = id => liste().find(d => d.id === id) || null;
-  function sichere(deck) { const d = { ...deck, zeit: Date.now() }; return schreibe('decks', [...liste().filter(x => x.id !== d.id), d]) ? d : null; }
+  function sichere(deck) {
+    const alt = hole(deck.id) || deck, d = { ...deck, zeit: Math.max(Date.now(), (alt.zeit || 0) + 1), ahnen: [...(alt.ahnen || []), ...(alt.zeit ? [alt.zeit] : [])].slice(-30) }; // ahnen: Zeiten der Vorgänger, damit der Abgleich Widersprüche erkennt
+    return schreibe('decks', [...liste().filter(x => x.id !== d.id), d]) ? d : null;
+  }
+  // Gelöschte Decks bleiben 30 Tage im Papierkorb. Danach bleibt nur ein Vermerk ohne Karten, damit ein anderes Gerät sie nicht zurückbringt.
+  const pruefeWeg = d => { if (!d || !Number.isFinite(d.weg) || !Number.isFinite(d.zeit)) return null; if (d.text === '') return typeof d.id === 'string' && /^[\w-]{1,40}$/.test(d.id) ? { id: d.id, name: '', modus: 'commander', text: '', zeit: d.zeit, weg: d.weg } : null; const p = pruefe(d); return p && (d.weg > Date.now() - KORBTAGE * 864e5 ? { ...p, weg: d.weg } : pruefeWeg({ ...p, text: '', weg: d.weg })); };
+  const korb = () => { const l = lies('decks-weg', []); return (Array.isArray(l) ? l : []).map(pruefeWeg).filter(Boolean).sort((a, b) => b.weg - a.weg).slice(0, 500); };
+  const papierkorb = () => korb().filter(d => d.text && !hole(d.id));
   function loesche(id) {
-    if (!schreibe('decks', liste().filter(d => d.id !== id))) return false;
-    schreibe('gelernt2', lies('gelernt2', []).filter(g => g.d !== id)); return true;
+    const d = hole(id); if (!d) return true;
+    return schreibe('decks-weg', [{ ...d, weg: Date.now() }, ...korb().filter(x => x.id !== id)]) && schreibe('decks', liste().filter(x => x.id !== id));
+  }
+  function holeZurueck(d) { const { weg, ...deck } = d; if (!sichere(deck)) return false; schreibe('decks-weg', korb().filter(x => x.id !== d.id)); return true; }
+  function raeumeAuf() { // mit dem endgültigen Löschen auch die von Hand benannten Karten dieses Decks vergessen
+    const alt = lies('decks-weg', []), neu = korb(); if (!Array.isArray(alt) || !alt.some(d => d?.text && !neu.some(n => n.id === d.id && n.text))) return;
+    const fort = new Set(neu.filter(d => !d.text && !hole(d.id)).map(d => d.id)); schreibe('decks-weg', neu); schreibe('gelernt2', lies('gelernt2', []).filter(g => !g.d || !fort.has(g.d)));
+  }
+  const alsText = b => JSON.stringify({ papiertisch: 'decks', version: 1, decks: b.decks, geloescht: b.korb }, null, 1);
+  // streng: lieber ablehnen als beim Zurückschreiben etwas verlieren, das diese Version nicht versteht
+  function ausText(t, streng) {
+    try {
+      const j = JSON.parse(t); if (!Array.isArray(j?.decks) || (streng && j.version !== 1)) return null; const decks = j.decks.map(pruefe).filter(Boolean);
+      return streng && decks.length !== j.decks.length ? null : { decks, korb: (Array.isArray(j.geloescht) ? j.geloescht : []).map(pruefeWeg).filter(Boolean) };
+    } catch { return null; }
+  }
+  // Ergebnis eines Abgleichs einsetzen. Ein laufendes Spiel behält sein Deck.
+  function uebernimm(b) {
+    if (!schreibe('decks', b.decks) || !schreibe('decks-weg', b.korb)) return false;
+    dispatchEvent(new Event('decksneu')); if ($('deckdialog').open && !$('deckuebersicht').hidden) zeigeListe(); return true;
+  }
+  // Decks von außen aufnehmen. Bei gleicher Kennung bleibt die zuletzt geänderte Fassung. Ergebnis: Anzahl oder -1 bei Speicherfehler
+  function nimmAuf(neu) {
+    const da = new Map(liste().map(d => [d.id, d])), vorher = da.get(W.aktiv?.()); let n = 0;
+    const geloescht = new Set(korb().map(d => d.id));
+    for (let d of neu) { if (geloescht.has(d.id)) d = { ...d, zeit: Math.max(Date.now(), d.zeit + 1) }; const alt = da.get(d.id); if (alt ? d.zeit > alt.zeit : da.size < MAX) { da.set(d.id, d); n++; } }
+    if (n && !schreibe('decks', [...da.values()])) return -1;
+    if (n) schreibe('decks-weg', korb().filter(d => !da.has(d.id)));
+    const a = da.get(W.aktiv?.()); W.geaendert?.(a && a !== vorher ? a : null); return n;
   }
   const benutzt = d => schreibe('decks-zuletzt', { ...lies('decks-zuletzt', {}), [d.modus]: d.id, alle: d.id });
   // Zuletzt gespieltes Deck, sonst das neueste. Ohne Modus (Einladung) zählen alle Decks.
@@ -39,7 +74,7 @@ const Decks = (() => {
   const beschreibe = d => `${DECKMODI[d.modus]} · ${zaehleKarten(d.text)} Karten`;
   function zeigeListe() {
     inArbeit = null; $('deckform').hidden = $('druckwahl').hidden = true; $('deckuebersicht').hidden = false;
-    const l = liste(), aktiv = W.aktiv?.(); $('deckexport').hidden = !l.length; $('deckleer').hidden = !!l.length;
+    const l = liste(), aktiv = W.aktiv?.(); $('deckexport').hidden = !l.length; $('deckleer').hidden = !!l.length; zeigeSchutz();
     $('deckliste').replaceChildren(...l.map(d => {
       const an = d.id === aktiv, wahl = el('button', { type: 'button', className: 'deckwahl', onclick: () => { W.waehle(d); $('deckdialog').close(); } }, el('b', { textContent: d.name }), el('span', { textContent: beschreibe(d) + (an ? ' · ausgewählt' : '') }));
       wahl.setAttribute('aria-pressed', an);
@@ -49,7 +84,7 @@ const Decks = (() => {
   function bearbeite(d) {
     inArbeit = d; melde(''); $('deckuebersicht').hidden = $('druckwahl').hidden = true; $('deckform').hidden = false; $('deckformtitel').textContent = d ? 'Deck bearbeiten' : 'Neues Deck';
     $('deckname').value = d?.name || ''; $('deck').value = d?.text || ''; $('deckmodus').value = d?.modus || W.modus(); anfang = stand();
-    $('deckweg').hidden = !d; $('deckweg').textContent = 'Löschen'; delete $('deckweg').dataset.sicher; zeigeTeil(d ? 'karten' : 'text');
+    zeigeSchutz(); $('deckweg').hidden = !d; $('deckweg').textContent = 'Löschen'; delete $('deckweg').dataset.sicher; zeigeTeil(d ? 'karten' : 'text');
   }
 
   /* Karten im Deck: Der Text bleibt die Quelle, jede Zeile lässt sich einzeln ändern. So bleiben Überschriften wie „Sideboard“ erhalten. */
@@ -145,12 +180,12 @@ const Decks = (() => {
   // W: { modus(), aktiv(), waehle(deck), geaendert(deck) }; einzeln: nur eine Karte benennen anbieten
   function oeffne(w, einzeln) {
     W = w; melde(''); $('nureine').hidden = !einzeln; if (!$('deckdialog').open) $('deckdialog').showModal();
-    if (liste().length) zeigeListe(); else bearbeite(null);
+    if (liste().length || papierkorb().length || Sicherung.stand().datei) zeigeListe(); else bearbeite(null);
   }
   $('deckneu').onclick = () => bearbeite(null);
   $('deckzu').onclick = () => $('deckdialog').close();
   $('deckdialog').addEventListener('close', () => { Einlesen.beende(); $('scan').hidden = true; });
-  $('deckabbruch').onclick = () => { melde(''); if (liste().length) zeigeListe(); else $('deckdialog').close(); };
+  $('deckabbruch').onclick = () => { melde(''); if (liste().length || papierkorb().length || Sicherung.stand().datei) zeigeListe(); else $('deckdialog').close(); };
   $('deckdialog').addEventListener('cancel', e => { if (e.target !== $('deckdialog')) return; if (!$('druckwahl').hidden) { e.preventDefault(); zurueck(); } else if (!$('scan').hidden) { e.preventDefault(); scanEnde(); } else if (!$('deckform').hidden && stand() !== anfang) { e.preventDefault(); melde('Deine Änderungen sind noch nicht gespeichert. Tippe auf „Speichern“ oder „Abbrechen“.'); } });
   $('deckform').onsubmit = e => {
     e.preventDefault(); const text = $('deck').value, neu = !inArbeit;
@@ -159,32 +194,63 @@ const Decks = (() => {
     const l = liste(); if (neu && l.length >= MAX) return melde(`Mehr als ${MAX} Decks passen nicht. Lösch zuerst ein altes.`);
     let name = $('deckname').value.trim() || text.match(/^name\s+(.+)$/im)?.[1].trim().slice(0, 60); // Arena-Export nennt den Decknamen
     if (!name) { let n = 1; while (l.some(d => d.name === `Deck ${n}`)) n++; name = `Deck ${n}`; }
+    const jetzt = inArbeit && hole(inArbeit.id); // inzwischen in einem anderen Tab oder über die Sicherung geändert? Dann beide Fassungen behalten
+    if (jetzt && jetzt.zeit > inArbeit.zeit && jetzt.text !== text && !sichere({ ...jetzt, id: neueId(), name: `${jetzt.name.slice(0, 44)} (andere Fassung)` })) return melde(VOLL);
     const d = sichere({ id: inArbeit?.id || neueId(), name, modus: $('deckmodus').value, text });
     if (!d) return melde(VOLL);
     if (neu) W.waehle(d); else W.geaendert(d);
-    zeigeListe(); melde(`„${d.name}“ ist gespeichert${neu ? ' und ausgewählt' : ''}.`);
+    Sicherung.geaendert(true); zeigeListe(); melde(`„${d.name}“ ist gespeichert${neu ? ' und ausgewählt' : ''}.`);
   };
   $('deckweg').onclick = () => {
     if (!$('deckweg').dataset.sicher) { $('deckweg').dataset.sicher = 1; $('deckweg').textContent = 'Wirklich löschen?'; return; }
     const d = inArbeit; if (!loesche(d.id)) return melde(VOLL);
-    W.geaendert(null); zeigeListe(); melde(`„${d.name}“ ist gelöscht.`);
+    W.geaendert(null); Sicherung.geaendert(true); zeigeListe(); melde(`„${d.name}“ liegt noch ${KORBTAGE} Tage unter „Gelöschte Decks“.`);
   };
   $('deckexport').onclick = () => {
-    const l = liste(), u = URL.createObjectURL(new Blob([JSON.stringify({ papiertisch: 'decks', version: 1, decks: l }, null, 1)], { type: 'application/json' }));
-    el('a', { href: u, download: 'papiertisch-decks.json' }).click(); setTimeout(() => URL.revokeObjectURL(u), 10000);
+    const l = liste(), u = URL.createObjectURL(new Blob([alsText({ decks: l, korb: [] })], { type: 'application/json' }));
+    el('a', { href: u, download: 'papiertisch-decks.json' }).click(); setTimeout(() => URL.revokeObjectURL(u), 10000); schreibe('decks-export', Date.now()); zeigeSchutz();
     melde(`${l.length === 1 ? 'Ein Deck' : `${l.length} Decks`} als Datei gesichert. Am anderen Gerät öffnest du sie hier mit „Importieren“.`);
   };
   $('deckimport').onclick = () => $('deckdatei').click();
   $('deckdatei').onchange = async () => {
     const f = $('deckdatei').files[0]; $('deckdatei').value = ''; if (!f) return;
-    let neu = []; try { if (f.size < 2e7) { const j = JSON.parse(await f.text()); if (Array.isArray(j?.decks)) neu = j.decks.map(pruefe).filter(Boolean); } } catch { }
+    let neu = []; try { if (f.size < 2e7) neu = ausText(await f.text())?.decks || []; } catch { }
     if (!neu.length) return melde('In dieser Datei habe ich keine Decks gefunden. Es muss eine Datei aus „Exportieren“ sein.');
-    // Dasselbe Deck nicht doppelt anlegen: die zuletzt geänderte Fassung bleibt
-    const da = new Map(liste().map(d => [d.id, d])), aktuell = [...da.values()]; let n = 0;
-    for (const d of neu) { const alt = da.get(d.id); if (alt ? d.zeit > alt.zeit : da.size < MAX) { da.set(d.id, d); n++; } }
-    if (n && !schreibe('decks', [...da.values()])) return melde(VOLL);
-    const a = da.get(W.aktiv?.()); W.geaendert(a && !aktuell.includes(a) ? a : null);
+    const n = nimmAuf(neu); if (n < 0) return melde(VOLL); Sicherung.geaendert(true);
     zeigeListe(); melde(`${n} von ${neu.length} Decks übernommen.${n < neu.length ? ' Die übrigen sind hier schon gleich oder neuer vorhanden.' : ''}`);
   };
+
+  /* Schutz vor Verlust: Zustand anzeigen, Sicherungsdatei, Papierkorb */
+  const knopf = (t, f, art = '') => el('button', { type: 'button', textContent: t, className: art, onclick: f });
+  async function ausDatei() { if (Sicherung.KANN) { if (await Sicherung.vorhandeneDatei() && Sicherung.stand().zustand === 'ok') { zeigeListe(); melde(liste().length ? 'Die Sicherung ist eingelesen.' : 'In dieser Datei sind noch keine Decks.'); } else zeigeSchutz(); } else $('deckdatei').click(); }
+  // Chrome gibt die Datei nach einem Neustart manchmal erst nach einem Klick wieder frei: genau ein Knopf, auf der Startseite und hier
+  function zeigeErlaubnis() { const s = Sicherung.stand(), k = $('sicherungerlauben'); k.hidden = s.zustand !== 'erlaubnis'; k.textContent = `Decks mit „${s.datei}“ abgleichen`; }
+  const erlaube = () => Sicherung.abgleich(true);
+  $('sicherungerlauben').onclick = erlaube;
+  function zeigeSchutz() {
+    const s = Sicherung.stand(), l = liste(), K = $('decksicher'), teile = [], satz = t => el('p', { textContent: t });
+    if (s.zustand === 'ok') teile.push(satz(`✓ Verbunden mit „${s.datei}“, abgeglichen um ${new Date(s.wann).toLocaleTimeString('de', { hour: '2-digit', minute: '2-digit' })} Uhr. Beim Start wird die Datei eingelesen, jede Änderung hineingeschrieben.`));
+    else if (s.zustand === 'erlaubnis') teile.push(satz(`Der Browser möchte noch einmal deine Erlaubnis für „${s.datei}“. Wählst du „Bei jedem Besuch zulassen“, geht es beim nächsten Start von selbst.`), knopf('Erlauben und abgleichen', erlaube, 'haupt'));
+    else if (s.zustand === 'fehler') teile.push(satz(`⚠ ${s.fehler}`), ...(s.datei ? [knopf('Noch einmal versuchen', erlaube)] : []));
+    if (s.zustand === 'keine' || s.zustand === 'fehler') {
+      const offen = l.some(d => d.zeit > lies('decks-export', 0));
+      if (l.length) teile.push(satz(Sicherung.KANN ? 'Wenn du magst, wähle eine Sicherungsdatei, auf diesem Gerät oder in einem Ordner wie OneDrive. Die App hält sie dann von selbst aktuell und liest sie beim Start ein.' : offen ? 'Deine letzten Änderungen sind noch nicht als Datei gesichert. Dafür gibt es „Exportieren“.' : '✓ Alle Decks sind als Datei exportiert.'));
+      const b = []; if (Sicherung.KANN && l.length) b.push(knopf('Neue Sicherungsdatei', () => Sicherung.neueDatei()));
+      if (Sicherung.KANN || !l.length) b.push(knopf(l.length ? 'Vorhandene Sicherung verbinden' : 'Decks aus Sicherungsdatei wiederherstellen', ausDatei)); if (b.length) teile.push(el('div', { className: 'reihe' }, ...b));
+    }
+    if (s.datei) teile.push(knopf('Sicherungsdatei trennen', () => Sicherung.trenne(), 'still'));
+    teile.push(el('p', { className: 'klein', textContent: `Deine Decks liegen in diesem Browser auf diesem Gerät. ${s.dauerhaft ? 'Er hat zugesagt, sie nicht von selbst zu löschen.' : 'Er hat noch nicht zugesagt, sie bei Platzmangel zu behalten. Ein Lesezeichen für diese Seite kann helfen.'} Löschst du selbst die Browserdaten, sind sie hier weg${s.datei ? ' und nur noch in der Sicherungsdatei' : ''}.` }));
+    K.replaceChildren(...teile);
+    const weg = papierkorb(); $('deckkorb').hidden = !weg.length; $('deckkorbtitel').textContent = `Gelöschte Decks (${weg.length})`;
+    $('deckkorbliste').replaceChildren(...weg.map(d => el('li', {}, el('span', { textContent: `${d.name} · noch ${Math.max(1, Math.ceil((d.weg + KORBTAGE * 864e5 - Date.now()) / 864e5))} Tage` }), el('button', { type: 'button', textContent: 'Wiederherstellen', ariaLabel: `${d.name} wiederherstellen`, onclick: () => { if (!holeZurueck(d)) return melde(VOLL); W.geaendert(null); Sicherung.geaendert(true); zeigeListe(); melde(`„${d.name}“ ist wieder da.`); } }))));
+    $('deckrettung').hidden = !!l.length;
+  }
+  $('deckrettung').onclick = ausDatei;
+  // Fehlt der Bestand im Browser ganz (nicht nur leer gelöscht), die Zweitkopie einsetzen
+  function retten(k) {
+    liste(); if (localStorage.getItem('pt-decks') !== null) return; const b = ausText(alsText(k)); if (!b?.decks.length) return;
+    if (schreibe('decks', b.decks)) { if (!korb().length) schreibe('decks-weg', b.korb); dispatchEvent(new Event('decksneu')); }
+  }
+  raeumeAuf(); Sicherung.starte({ bestand: () => ({ decks: liste(), korb: korb() }), alsText, ausText, uebernimm, retten }, () => { zeigeErlaubnis(); if ($('deckdialog').open) zeigeSchutz(); });
   return { liste, hole, vorschlag, benutzt, oeffne };
 })();

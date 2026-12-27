@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="marken.css">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="tisch.css">
-<link rel="stylesheet" href="nachschlag.css"><link rel="stylesheet" href="wurf.css"><link rel="stylesheet" href="gesicht.css"><script src="wurf.js" defer></script></head><body>
+<link rel="stylesheet" href="nachschlag.css"><link rel="stylesheet" href="wurf.css"><link rel="stylesheet" href="gesicht.css"><link rel="stylesheet" href="gesten.css"><script src="wurf.js" defer></script></head><body>
 
 <main id="start" class="seite">
   <div class="titel"><h1>Papiertisch</h1><p>Mit echten Karten gegeneinander spielen, auch wenn ihr an verschiedenen Orten sitzt.</p></div>
@@ -19,6 +19,7 @@
       <label class="wahl"><input type="radio" name="modus" value="commander" checked><span>Commander</span></label>
       <p class="klein">Setzt Zonen und Lebenspunkte: Standard 20, Commander 40. Dein Mitspieler übernimmt die Wahl.</p></fieldset>
     <div class="reihe" id="deckteil"><label id="deckfeld">Dein Deck<select id="deckauswahl"></select></label><button type="button" id="meinedecks">Meine Decks</button></div>
+    <button type="button" id="sicherungerlauben" hidden></button>
     <button class="haupt" id="neu" type="submit">Neues Spiel eröffnen</button>
     <button type="button" id="solo">Allein testen mit eigener Kamera</button>
     <div class="reihe" id="codeteil"><label>Spielcode vom Mitspieler<input id="code" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="8 Zeichen"></label><button type="button" id="beitreten">Beitreten</button></div>
@@ -50,6 +51,7 @@
       <div id="meinfeld" aria-label="Dein Feld" hidden><div class="unten"></div><div class="digital"></div><p></p></div>
     </div>
     <div id="ansage" role="status"></div>
+    <div id="geste" aria-hidden="true"><i></i><span>Halten: Zug beenden</span></div>
   </section>
   <aside>
     <section id="gesichter" aria-label="Videochat" hidden>
@@ -58,9 +60,11 @@
     <section id="pgegner" class="spieler"></section>
     <section id="pich" class="spieler"></section>
     <button id="zug" class="haupt"></button>
+    <button id="zugzurueck" class="still" hidden>Zugende zurücknehmen</button>
     <button id="beginnt" class="still" hidden></button>
     <div class="reihe"><button id="wuerfel">W20 würfeln</button><button id="muenze">Münze werfen</button></div>
     <div class="reihe"><button id="ton" class="still">Mikrofon einschalten</button><button id="gesicht" class="still">Webcam einschalten</button></div>
+    <button id="gesten" class="still"></button><p id="gesteninfo" class="klein" role="status" hidden></p>
     <details class="geraete" id="geraete"><summary>Webcam und Mikrofon wählen</summary>
       <label>Webcam für dein Gesicht<select id="gesichtwahl"></select></label><p id="gesichtinfo" role="status" hidden></p>
       <label>Mikrofon<select id="tonwahl"></select></label><p id="toninfo" role="status" hidden></p></details>
@@ -93,8 +97,9 @@
     <button type="button" id="deckneu">Neues Deck</button>
     <div class="reihe"><button type="button" id="deckexport" class="still">Exportieren</button><button type="button" id="deckimport" class="still">Importieren</button><button type="button" id="deckzu">Schließen</button></div>
     <input type="file" id="deckdatei" accept=".json,application/json" hidden>
-    <p class="klein">Deine Decks liegen nur in diesem Browser auf diesem Gerät. Mit „Exportieren“ sicherst du sie als Datei.</p></div>
-  <form id="deckform" hidden><h3 id="deckformtitel">Neues Deck</h3>
+    <div id="decksicher"></div>
+    <details id="deckkorb" hidden><summary id="deckkorbtitel"></summary><ul id="deckkorbliste"></ul></details></div>
+  <form id="deckform" hidden><h3 id="deckformtitel">Neues Deck</h3><button type="button" id="deckrettung" class="still" hidden>Schon Decks gehabt? Aus Sicherungsdatei wiederherstellen</button>
     <div class="reihe"><label>Name<input id="deckname" maxlength="60" autocomplete="off" placeholder="Name des Decks"></label><label>Spielart<select id="deckmodus"><option value="standard">Standard</option><option value="commander">Commander</option></select></label></div>
     <div class="reihe" id="deckreiter"><button type="button" data-teil="karten">Karten</button><button type="button" data-teil="text">Liste einfügen</button></div>
     <div id="deckkarten"><div class="reihe" id="deckplus"><label>Karte hinzufügen<input id="neuekarte" list="kartenvorschlag" autocomplete="off" placeholder="Kartenname"></label><datalist id="kartenvorschlag"></datalist><button type="button" id="karteplus">Hinzufügen</button><button type="button" id="deckscan">Per Kamera einlesen</button></div>
@@ -118,7 +123,7 @@
 <audio id="stimme" autoplay></audio>
 
 <script src="vendor/cv.js"></script><script src="vendor/aruco.js"></script><script src="vendor/peerjs.min.js"></script><script src="vendor/qrcode.js"></script>
-<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="wuerfel.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="geraete.js"></script><script src="gesicht.js"></script><script src="pfeile.js"></script><script src="fokus.js"></script><script src="app.js"></script>
+<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="wuerfel.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="sicherung.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="geraete.js"></script><script src="gesicht.js"></script><script src="gesten.js"></script><script src="pfeile.js"></script><script src="fokus.js"></script><script src="app.js"></script>
 <script src="nachschlag.js"></script>
 <script src="marken.js"></script>
 </body></html>
