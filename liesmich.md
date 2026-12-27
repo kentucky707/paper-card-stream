@@ -4,6 +4,8 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 
 **Online stellen:** Netlify veröffentlicht den Hauptordner dieses Repositorys unverändert, ohne Build-Schritt (`netlify.toml`). Jeder andere Webspace mit https geht auch. Ohne https geben Browser die Kamera nicht frei.
 
+**Neue Version veröffentlichen:** Änderung als Pull Request einreichen, die Netlify-Vorschau testen und nach `main` zusammenführen. Netlify veröffentlicht `main` dann automatisch. Danach die Seite am PC und am Handy neu laden.
+
 **Spielen:** Am Laptop „Neues Spiel eröffnen“, QR-Code mit dem Handy scannen, Einladungslink ans Gegenüber schicken. Das Gegenüber koppelt sein eigenes Handy genauso.
 
 **Feld einrichten („Mein Feld“):**
