@@ -19,6 +19,7 @@
       <label class="wahl"><input type="radio" name="modus" value="commander" checked><span>Commander</span></label>
       <p class="klein">Setzt Zonen und Lebenspunkte: Standard 20, Commander 40. Dein Mitspieler übernimmt die Wahl.</p></fieldset>
     <div class="reihe" id="deckteil"><label id="deckfeld">Dein Deck<select id="deckauswahl"></select></label><button type="button" id="meinedecks">Meine Decks</button></div>
+    <button type="button" id="sicherungerlauben" hidden></button>
     <button class="haupt" id="neu" type="submit">Neues Spiel eröffnen</button>
     <button type="button" id="solo">Allein testen mit eigener Kamera</button>
     <div class="reihe" id="codeteil"><label>Spielcode vom Mitspieler<input id="code" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="8 Zeichen"></label><button type="button" id="beitreten">Beitreten</button></div>
@@ -93,8 +94,9 @@
     <button type="button" id="deckneu">Neues Deck</button>
     <div class="reihe"><button type="button" id="deckexport" class="still">Exportieren</button><button type="button" id="deckimport" class="still">Importieren</button><button type="button" id="deckzu">Schließen</button></div>
     <input type="file" id="deckdatei" accept=".json,application/json" hidden>
-    <p class="klein">Deine Decks liegen nur in diesem Browser auf diesem Gerät. Mit „Exportieren“ sicherst du sie als Datei.</p></div>
-  <form id="deckform" hidden><h3 id="deckformtitel">Neues Deck</h3>
+    <div id="decksicher"></div>
+    <details id="deckkorb" hidden><summary id="deckkorbtitel"></summary><ul id="deckkorbliste"></ul></details></div>
+  <form id="deckform" hidden><h3 id="deckformtitel">Neues Deck</h3><button type="button" id="deckrettung" class="still" hidden>Schon Decks gehabt? Aus Sicherungsdatei wiederherstellen</button>
     <div class="reihe"><label>Name<input id="deckname" maxlength="60" autocomplete="off" placeholder="Name des Decks"></label><label>Spielart<select id="deckmodus"><option value="standard">Standard</option><option value="commander">Commander</option></select></label></div>
     <div class="reihe" id="deckreiter"><button type="button" data-teil="karten">Karten</button><button type="button" data-teil="text">Liste einfügen</button></div>
     <div id="deckkarten"><div class="reihe" id="deckplus"><label>Karte hinzufügen<input id="neuekarte" list="kartenvorschlag" autocomplete="off" placeholder="Kartenname"></label><datalist id="kartenvorschlag"></datalist><button type="button" id="karteplus">Hinzufügen</button><button type="button" id="deckscan">Per Kamera einlesen</button></div>
@@ -118,7 +120,7 @@
 <audio id="stimme" autoplay></audio>
 
 <script src="vendor/cv.js"></script><script src="vendor/aruco.js"></script><script src="vendor/peerjs.min.js"></script><script src="vendor/qrcode.js"></script>
-<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="geraete.js"></script><script src="gesicht.js"></script><script src="pfeile.js"></script><script src="app.js"></script>
+<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="sicherung.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="geraete.js"></script><script src="gesicht.js"></script><script src="pfeile.js"></script><script src="app.js"></script>
 <script src="nachschlag.js"></script>
 <script src="marken.js"></script>
 </body></html>

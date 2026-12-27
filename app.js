@@ -847,7 +847,7 @@ function zeigeDeckwahl(id) {
 }
 const schlageVor = () => { deckFest = false; zeigeDeckwahl(Decks.vorschlag(startModus())?.id); };
 if (typeof altesSpiel?.deck === 'string') { deckFest = true; zeigeDeckwahl(altesSpiel.deck); } else schlageVor();
-$('deckteil').hidden = EINGEBETTET;
+$('deckteil').hidden = EINGEBETTET; addEventListener('decksneu', () => { if ($('start').hidden) return; if (deckFest) zeigeDeckwahl($('deckauswahl').value); else schlageVor(); });
 $('deckauswahl').onchange = () => { deckFest = true; };
 $('neuteil').addEventListener('change', () => { if (!(deckFest && Decks.hole($('deckauswahl').value)?.modus === gewaehlt())) schlageVor(); });
 $('meinedecks').onclick = () => Decks.oeffne({ quellen: { kamera: scankamera, koppeln: scankopplung }, modus: () => startModus() || gewaehlt(), aktiv: () => $('deckauswahl').value, waehle: d => { deckFest = true; zeigeDeckwahl(d.id); }, geaendert: () => zeigeDeckwahl($('deckauswahl').value) });
