@@ -634,7 +634,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   };
   function verschicke() { // Karten, Tokens und Counter ans Gegenüber, sobald sich etwas geändert hat
     const d = packe(er, ich), s = JSON.stringify(d); schickeFotos(er, d, (id, u) => { netz?.daten({ t: 'foto', id, u }); meineFotos.set(id, u); meinStand++; if (solo) nimmFoto(id, u); });
-    if (s !== meinLetztes) { meinLetztes = s; meineKarten = pruefeKarten(d).karten; meinStand++; }
+    if (s !== meinLetztes) { meinLetztes = s; meineKarten = pruefeKarten(d).karten; if (probe) for (const k of meineKarten) k.img ||= d.k.find(q => q.id === k.id)?.img; /* erfundene Karten sind keine Scryfall-Bilder */ meinStand++; }
     if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm({ karten: d.k, rest: d.r, marken: d.m }); }
   }
   /* Friedhof: jeder Tisch führt die Liste für seinen eigenen und schickt sie dem Gegenüber, siehe friedhof.js */
@@ -691,8 +691,8 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   }
   // Deck wechseln: Karten des vorigen Decks vergessen. Nur umbenannt oder dasselbe Deck: alles bleibt, wie es ist.
   function nimmDeck(d) {
-    const anderes = d.id !== deck?.id, laden = anderes || d.text !== deck.text || !deckDa(); deck = d; Decks.benutzt(d); sichern();
-    if (anderes) { ablage.leere(); er.spuren = []; er.fort = []; er.rest = []; planStand = ''; notiz(`Deck: ${d.name}`); }
+    const erstes = !deck, anderes = d.id !== deck?.id, laden = anderes || d.text !== deck.text || !deckDa(); deck = d; Decks.benutzt(d); sichern();
+    if (anderes) { ablage.leere(); if (erstes) ablage.warteLeer = false; /* der Friedhof liegt vielleicht schon da */ er.spuren = []; er.fort = []; er.rest = []; planStand = ''; notiz(`Deck: ${d.name}`); }
     if (laden) deckLaden(d.text); werkzeug(); anleitung();
   }
   function benenne() {
