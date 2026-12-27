@@ -526,7 +526,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       const kn = (k, d, n) => { const b = knopf(d > 0 ? '+' : '−', null, aendere(k, d)); b.ariaLabel = `${n} ${d > 0 ? 'erhöhen' : 'senken'}`; return b; };
       const o = el('output', { textContent: p ? p.leben : '–' });
       wo.replaceChildren(el('h3', { textContent: p ? p.name : 'Wartet auf Gegner' }), el('div', { className: 'leben' }, ...(eigen ? [kn('leben', -1, 'Leben'), o, kn('leben', 1, 'Leben')] : [o])),
-        el('div', { className: 'neben' }, ...ZAEHLER.filter(([k]) => (eigen || p?.[k]) && (k !== 'kommandeur' || ich.modus === 'commander')).map(([k, n]) => el('div', {}, el('span', { textContent: n }), ...(eigen ? [kn(k, -1, n)] : []), el('strong', { textContent: p[k] }), ...(eigen ? [kn(k, 1, n)] : [])))));
+        el('div', { className: 'neben' }, ...ZAEHLER.filter(([k]) => (eigen || p?.[k]) && (k !== 'kommandeur' || ich.modus === 'commander')).map(([k, n]) => el('div', {}, el('span', { className: `zaehler-${k}`, textContent: n }), ...(eigen ? [kn(k, -1, n)] : []), el('strong', { textContent: p[k] }), ...(eigen ? [kn(k, 1, n)] : [])))));
     };
     bau($('pgegner'), du, false); bau($('pich'), ich, true);
     for (const [wo, m] of [[$('pgegner'), du?.marken], [$('pich'), marken.spieler()]]) if (m?.length) wo.append(el('div', { className: 'spielermarken' }, ...Marken.chips(m)));
@@ -534,7 +534,8 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   }
   $('zug').onclick = () => { zug = { platz: 3 - platz, nr: zug.nr + 1 }; melde(); anzeigen(); if (probe) setTimeout(() => { zug = { platz, nr: zug.nr + 1 }; anzeigen(); }, 3000); };
   const zufall = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
-  const wurf = (art, wert) => { notiz(`${ich.name || 'Du'}: ${art === 'w20' ? `W20 zeigt ${wert}` : wert ? 'Kopf' : 'Zahl'}`); netz?.daten({ t: 'wurf', art, wert }); };
+  const zeigeWurf = (wer, art, wert, eigen) => { const text = `${wer}: ${art === 'w20' ? `W20 zeigt ${wert}` : wert ? 'Kopf' : 'Zahl'}`; Wurf.zeige(brett, { art, wert, eigen, text, gelandet: () => notiz(text) }); }; // Verlauf erst nach der Landung, sonst verrät er das Ergebnis
+  const wurf = (art, wert) => { netz?.daten({ t: 'wurf', art, wert }); brett.scrollIntoView({ block: 'nearest' }); zeigeWurf(ich.name || 'Du', art, wert, true); };
   $('wuerfel').onclick = () => wurf('w20', zufall(20) + 1); $('muenze').onclick = () => wurf('muenze', zufall(2));
 
   /* Karte nachschlagen (Bilder und Daten: Scryfall) */
@@ -616,7 +617,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
         if (d.t === 'foto') nimmFoto(d.id, d.u);
         if (d.t === 'ping' && d.weg) markiere(d.weg === 'mein' ? 'gegner' : 'eigen', null);
         else if (d.t === 'ping' && Number.isFinite(d.x) && Number.isFinite(d.y)) markiere('eigen', { x: zahl(d.x, 0, 1, 0), y: zahl(d.y, 0, 1, 0), id: Number.isInteger(d.id) ? d.id : null });
-        if (d.t === 'wurf') notiz(`${du?.name || 'Gegner'}: ${d.art === 'w20' ? `W20 zeigt ${zahl(d.wert, 1, 20, 1)}` : d.wert ? 'Kopf' : 'Zahl'}`);
+        if (d.t === 'wurf') { const w = d.art === 'w20'; zeigeWurf(du?.name || 'Gegner', w ? 'w20' : 'muenze', w ? Math.round(zahl(d.wert, 1, 20, 1)) : d.wert ? 1 : 0, false); }
         if (d.t === 'karte' && typeof d.name === 'string') { notiz(`${du?.name || 'Gegner'} zeigt eine Karte`); zeigeKarte(d.name); }
       } } });
     const q = qrcode(0, 'M'); q.addData(link(code, platz, 'kamera')); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
