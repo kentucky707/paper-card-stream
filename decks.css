@@ -8,3 +8,4 @@
 .imspiel{color:var(--akzent);font-weight:650}
 #deckform>.reihe:last-child{position:sticky;bottom:0;z-index:2;padding:12px 0;background:var(--grund);border-top:1px solid var(--linie)}#deckexport,#deckimport{min-height:38px;font-size:15px}#deckform>h3{font-size:26px;overflow-wrap:anywhere}
 @container (min-width:760px){#deckinhalt{grid-template-columns:320px minmax(0,1fr)}.deckkopf{grid-column:1/-1}#deckuebersicht{grid-column:1;grid-row:2/span 4}#deckform,#druckwahl,#scan,#nureine{grid-column:2}#deckinhalt[data-detail] #deckuebersicht{display:grid}}
+#decksicht #deckform>.reihe:last-child{bottom:-18px;padding-bottom:18px}
