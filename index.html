@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>Papiertisch</title>
+<meta name="claude:search" content="Papiertisch ist eine Oberfläche, um Sammelkartenspiele mit echten Papierkarten aus der Ferne zu spielen. Eine Handykamera filmt die Spielmatte, das Bild wird entzerrt und nach Zonen geordnet angezeigt, dazu Lebenspunkte, Zeiger, Lupe und Zoneneditor. Dunkelroter Spieltisch, ähnlich einem Webcam-Spieltisch.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css"></head><body>
+
+<main id="start" class="seite">
+  <div class="titel"><h1>Papiertisch</h1><p>Mit echten Karten gegeneinander spielen, auch wenn ihr an verschiedenen Orten sitzt.</p></div>
+  <form id="startform">
+    <label>Dein Name<input id="name" maxlength="24" autocomplete="nickname" placeholder="Spielername"></label>
+    <fieldset id="neuteil"><legend>Lebenspunkte zu Beginn</legend>
+      <label class="wahl"><input type="radio" name="leben" value="20"><span>20</span></label>
+      <label class="wahl"><input type="radio" name="leben" value="40" checked><span>40</span></label></fieldset>
+    <button class="haupt" id="neu" type="submit">Neues Spiel eröffnen</button>
+    <div class="reihe" id="codeteil"><label>Spielcode<input id="code" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="8 Zeichen"></label><button type="button" id="beitreten">Beitreten</button></div>
+    <button type="button" id="solo">Allein testen mit eigener Kamera</button>
+    <button type="button" id="probe" class="still">Probetisch mit erfundenen Karten</button>
+    <p id="startinfo" role="status"></p>
+    <p class="klein">Inoffizielles Fanprojekt, nicht von Wizards of the Coast. Kartendaten und Kartenbilder: Scryfall.</p>
+  </form>
+</main>
+
+<main id="kamera" class="seite" hidden>
+  <video id="kamvideo" playsinline muted autoplay></video>
+  <div class="kamfuss"><p id="kamstatus" role="status">Richte das Handy über deiner Matte aus.</p>
+    <div class="reihe"><button class="haupt" id="kamstart">Kamera starten</button><select id="kamwahl" aria-label="Kamera wählen" hidden></select><button id="licht" hidden>Licht</button></div></div>
+</main>
+
+<main id="tisch" hidden>
+  <header><strong>Papiertisch</strong><nav id="reiter"><button data-sicht="gegner">Gegner</button><button data-sicht="eigen">Mein Feld</button></nav>
+    <span id="netzstatus" role="status"></span><button id="einladen">Verbinden</button></header>
+  <section id="mitte">
+    <div id="werkzeug"></div>
+    <div id="brett"><div id="unten"></div><canvas></canvas><div id="digital"></div><div id="rahmen"></div><div id="leer"></div></div>
+  </section>
+  <aside>
+    <section id="pgegner" class="spieler"></section>
+    <section id="pich" class="spieler"></section>
+    <button id="zug" class="haupt"></button>
+    <div class="reihe"><button id="wuerfel">W20 würfeln</button><button id="muenze">Münze werfen</button></div>
+    <button id="ton" class="still">Mikrofon einschalten</button>
+    <section id="lupe" hidden><canvas width="640" height="640"></canvas>
+      <form id="suche"><input id="kartenname" aria-label="Kartenname" placeholder="Kartenname"><button>Karte zeigen</button></form><img id="kartenbild" alt="" hidden><p id="suchinfo" role="status"></p></section>
+    <ol id="verlauf" aria-label="Verlauf"></ol>
+  </aside>
+</main>
+
+<dialog id="dialog"><h2>Geräte verbinden</h2>
+  <div class="zwei"><div id="qrteil"><h3>Dein Handy als Kamera</h3><p>Code mit dem Handy scannen und das Handy über deinen Tisch hängen.</p><div id="qr"></div></div>
+  <div><div id="gegnerteil"><h3>Dein Gegenüber</h3><p id="einladtext">Link schicken oder den Spielcode durchsagen.</p><p id="grosscode"></p><button id="kopieren">Einladungslink kopieren</button>
+  </div><h3>Kamera dieses Geräts</h3><p>Webcam oder Rückkamera direkt hier verwenden.</p><button id="webcam">Kamera starten</button></div></div>
+  <p id="dialoginfo" role="status"></p><button id="zu" class="haupt">Zum Spieltisch</button></dialog>
+<dialog id="deckdialog"><h2>Deckliste</h2><p>Füge deine Liste ein, zum Beispiel den Textexport von Moxfield oder Archidekt. Mit Setkürzel und Nummer trifft die Erkennung deine Ausgabe am besten.</p>
+  <textarea id="deck" rows="11" aria-label="Deckliste" placeholder="1 Sol Ring&#10;1 Lightning Bolt (CLU) 141&#10;4 Forest"></textarea>
+  <p id="deckinfo" role="status"></p><div class="reihe"><button id="deckladen" class="haupt">Deck laden</button><button id="deckzu">Schließen</button></div></dialog>
+<dialog id="kartendialog"><h2>Welche Karte ist das?</h2><canvas id="kartenausschnitt" width="252" height="352"></canvas>
+  <form id="kartenform"><label>Kartenname<input id="welche" list="decknamen" autocomplete="off"></label><datalist id="decknamen"></datalist><p id="welcheinfo" role="status"></p>
+  <div class="reihe"><button class="haupt">Merken</button><button type="button" id="verdeckt">Verdeckte Karte</button><button type="button" id="kartenzu">Abbrechen</button></div></form></dialog>
+<audio id="stimme" autoplay></audio>
+
+<script src="vendor/cv.js"></script><script src="vendor/aruco.js"></script><script src="vendor/peerjs.min.js"></script><script src="vendor/qrcode.js"></script>
+<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="erkennung.js"></script><script src="karten.js"></script><script src="netz.js"></script><script src="app.js"></script>
+</body></html>

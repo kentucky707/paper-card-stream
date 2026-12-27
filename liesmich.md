@@ -1,0 +1,31 @@
+# Papiertisch
+
+Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite ohne eigenen Server.
+
+**Online stellen:** Den ganzen Ordner auf einen Webspace mit https legen, zum Beispiel per Drag-and-drop bei Netlify Drop. Ohne https geben Browser die Kamera nicht frei.
+
+**Spielen:** Am Laptop „Neues Spiel eröffnen“, QR-Code mit dem Handy scannen, Einladungslink ans Gegenüber schicken. Das Gegenüber koppelt sein eigenes Handy genauso.
+
+**Feld einrichten („Mein Feld“):**
+1. Feld: Ohne Matte ist das ganze Kamerabild dein Feld. Mit gedruckter Matte oder Eckmarkern richtet es sich selbst aus.
+2. Zonen: ziehen, umbenennen, ausblenden, neue anlegen.
+3. Karten: leeres Feld merken, ohne Matte einmal eine einzelne Karte gerade hinlegen (Maßstab), Deckliste laden.
+
+**Erkennung:** läuft im Browser des Spielers, dem die Karten gehören. Verglichen wird nur mit der eigenen Deckliste. Offene oder falsche Karten antippen und benennen, das Aussehen wird gemerkt. Unerkanntes zeigt das digitale Feld als Kameraausschnitt.
+
+**Verbindung:** Bild und Ton laufen per WebRTC, möglichst direkt zwischen den Geräten. Zum Finden dient der kostenlose PeerJS-Vermittlungsserver. Einen eigenen Server oder TURN trägst du in `config.js` ein.
+
+**Ausgeblendete Zonen** werden beim Gegenüber nicht angezeigt und nicht als erkannte Karten übertragen. Im Videobild sind sie technisch enthalten.
+
+| Datei | Aufgabe |
+|---|---|
+| `geo.js` | Zonenvorlagen, Entzerrung, Anordnung der Kacheln |
+| `bild.js` | Zeichnet das entzerrte Bild (WebGL) |
+| `erkennung.js` | Findet Karten und vergleicht sie mit dem Deck |
+| `karten.js` | Deckliste und Kartenbilder von Scryfall |
+| `netz.js` | Räume und Verbindungen |
+| `matte.js` | Matte mit Eckmarkern als SVG |
+| `probe.js` | Probetisch mit simulierter Kamera |
+| `app.js` | Oberfläche |
+
+Fremde Bibliotheken in `vendor/`: PeerJS, js-aruco2, qrcode-generator (alle MIT). Kartendaten und -bilder: Scryfall. Inoffizielles Fanprojekt, nicht von Wizards of the Coast.

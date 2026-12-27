@@ -1,0 +1,415 @@
+{
+const $ = id => document.getElementById(id), el = (t, a = {}, ...k) => { const e = Object.assign(document.createElement(t), a); e.append(...k); return e; };
+const gespeichert = (k, d) => { try { return JSON.parse(localStorage.getItem('pt-' + k)) ?? d; } catch { return d; } };
+const speichere = (k, v) => { try { localStorage.setItem('pt-' + k, JSON.stringify(v)); } catch { } };
+const zahl = (v, a, b, d) => Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d;
+const kopie = o => JSON.parse(JSON.stringify(o));
+const gekuerzt = (s, n) => typeof s === 'string' ? s.slice(0, n) : '';
+const neuerCode = () => [...crypto.getRandomValues(new Uint32Array(8))].map(n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
+const saubererCode = s => (s || '').toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 8);
+
+const hash = new URLSearchParams(location.hash.slice(1));
+const einladung = { code: saubererCode(hash.get('raum')), platz: hash.get('platz') === '2' ? 2 : 1, rolle: hash.get('rolle') === 'kamera' ? 'kamera' : 'tisch' };
+const link = (code, platz, rolle) => `${location.href.split('#')[0]}#raum=${code}&platz=${platz}${rolle ? '&rolle=' + rolle : ''}`;
+
+let wach; const bleibWach = async () => { try { wach = await navigator.wakeLock?.request('screen'); } catch { } };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('start').checkVisibility?.()) bleibWach(); });
+
+const EINGEBETTET = window.self !== window.top; // Vorschau: keine Verbindung zu anderen Geräten, kein Scryfall
+const KAMERA = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 24, max: 30 } };
+const kameraFehler = e => EINGEBETTET && e.name === 'NotAllowedError' ? 'Die Kamera ist hier gesperrt. Öffne diese Seite im Browser statt in der Claude-App und erlaube den Kamerazugriff.' : ({ NotAllowedError: 'Der Kamerazugriff ist nicht erlaubt. Bitte im Browser für diese Seite freigeben.', NotFoundError: 'Keine Kamera gefunden.', NotReadableError: 'Die Kamera wird gerade von einer anderen App benutzt.' }[e.name] || 'Die Kamera ist hier nicht verfügbar. Kamerazugriff braucht eine https-Adresse.');
+async function holeKamera(video) {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('keine Kamera');
+  const s = await navigator.mediaDevices.getUserMedia({ video: { ...KAMERA, ...video }, audio: false });
+  s.getVideoTracks()[0].contentHint = 'detail'; return s;
+}
+
+/* ---------- Handy als Kamera ---------- */
+function kameraSeite() {
+  $('start').hidden = true; $('kamera').hidden = false; document.title = 'Papiertisch Kamera';
+  let netz, strom; const tische = {}; let lage = '';
+  const status = () => {
+    const w = [1, 2].filter(p => tische[p]).map(p => p === einladung.platz ? 'deinem Tisch' : 'deinem Gegenüber');
+    $('kamstatus').textContent = lage || (w.length ? `Das Bild läuft zu ${w.join(' und ')}.` : 'Kamera läuft. Warte auf die Spieltische …');
+  };
+  async function starte(video) {
+    strom?.getTracks().forEach(t => t.stop());
+    try { strom = await holeKamera(video); } catch (e) { lage = kameraFehler(e); return status(); }
+    $('kamvideo').srcObject = strom; bleibWach(); $('kamstart').hidden = true;
+    const spur = strom.getVideoTracks()[0], geraete = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    $('kamwahl').hidden = geraete.length < 2;
+    $('kamwahl').replaceChildren(...geraete.map((d, i) => el('option', { value: d.deviceId, textContent: d.label || `Kamera ${i + 1}`, selected: d.deviceId === spur.getSettings().deviceId })));
+    $('licht').hidden = !spur.getCapabilities?.().torch;
+    netz ||= new Netz({ code: einladung.code, platz: einladung.platz, rolle: 'kamera', on: {
+      status: (s, f) => { lage = s === 'bereit' ? '' : s === 'belegt' ? 'Eine andere Kamera ist an diesem Platz schon verbunden. Neuer Versuch läuft …' : `Keine Verbindung (${f}). Neuer Versuch läuft …`; status(); },
+      link: (w, an) => { tische[w.platz] = an; status(); }, daten() { }, stream() { } } });
+    netz.sende('matte', strom); lage = ''; status();
+  }
+  $('kamstart').onclick = () => starte({ facingMode: { ideal: 'environment' } });
+  $('kamwahl').onchange = e => starte({ deviceId: { exact: e.target.value } });
+  let an = false; $('licht').onclick = () => strom.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: an = !an }] }).catch(() => { });
+}
+
+/* ---------- Spieltisch ---------- */
+const ZAEHLER = [['gift', 'Gift'], ['kommandeur', 'Kommandeur']];
+const GANZES_BILD = [[0, 0], [1, 0], [1, 1], [0, 1]];
+const TISCH = { b: 680, h: 382 }; // Annahme ohne Matte, bis eine Karte gemessen wurde
+function pruefeSpieler(s) { // Daten vom Gegenüber nie ungeprüft übernehmen
+  if (!s || typeof s !== 'object') return null;
+  const ecken = Array.isArray(s.ecken) && s.ecken.length === 4 && s.ecken.every(p => Array.isArray(p) && p.length === 2 && p.every(v => Number.isFinite(v) && Math.abs(v) < 4)) ? s.ecken : GANZES_BILD;
+  return { name: gekuerzt(s.name, 24) || 'Gegner', leben: zahl(s.leben, -999, 9999, 0), gift: zahl(s.gift, 0, 99, 0), kommandeur: zahl(s.kommandeur, 0, 999, 0), ecken, mass: { b: zahl(s.mass?.b, 200, 2000, MATTE.b), h: zahl(s.mass?.h, 150, 2000, MATTE.h) },
+    zonen: (Array.isArray(s.zonen) ? s.zonen : []).slice(0, 24).map(z => ({ name: gekuerzt(z?.name, 40), art: z?.art === 'feld' ? 'feld' : 'stapel', aus: !!z?.aus, x: zahl(z?.x, 0, 1, 0), y: zahl(z?.y, 0, 1, 0), w: zahl(z?.w, 0.02, 1, 0.1), h: zahl(z?.h, 0.02, 1, 0.1) })) };
+}
+
+function pruefeKarten(d) {
+  const z = v => Number.isFinite(v);
+  return { karten: (Array.isArray(d.k) ? d.k : []).slice(0, 120).filter(k => k && z(k.x) && z(k.y) && z(k.w) && Number.isInteger(k.id)).map(k => ({ id: k.id, name: gekuerzt(k.name, 100), img: BILD_OK.test(k.img || '') ? k.img : null, x: k.x, y: k.y, w: k.w, lage: zahl(k.lage, 0, 20, 0) })),
+    rest: (Array.isArray(d.r) ? d.r : []).slice(0, 80).filter(r => Array.isArray(r) && r.length === 4 && r.every(z)) };
+}
+
+async function spieltisch({ code, platz, name, leben, probe, solo }) {
+  const lies = probe ? (k, d) => d : gespeichert, merke = probe ? () => { } : speichere; // der Probetisch hinterlässt nichts
+  $('start').hidden = true; $('tisch').hidden = false; bleibWach();
+  const alt = lies(`spiel-${code}-${platz}`, null);
+  const ich = alt || { name, leben, gift: 0, kommandeur: 0, ecken: lies('ecken', GANZES_BILD), matte: lies('matte', false), mass: lies('mass', TISCH), gemessen: lies('gemessen', false), zonen: lies('zonen', kopie(VORLAGEN.commander)) };
+  ich.name = name || ich.name;
+  let du = null, zug = alt?.zug || { platz: 1, nr: 1 }, netz = null, probetische = [];
+  if (solo) { du = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'ton', 'gegnerteil']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
+  const video = {}; for (const w of ['gegner', 'eigen']) video[w] = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
+  const S = { sicht: 'gegner', art: 'zonen', erstesMal: true, geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null };
+
+  const sichern = () => { merke('zonen', ich.zonen); merke('ecken', ich.ecken); for (const k of ['matte', 'mass', 'gemessen']) merke(k, ich[k]); if (!probe) merke(`spiel-${code}-${platz}`, { ...ich, zug }); };
+  const melde = () => { netz?.daten({ t: 'stand', s: ich, zug }); sichern(); };
+  const notiz = t => { $('verlauf').prepend(el('li', { textContent: t })); while ($('verlauf').children.length > 12) $('verlauf').lastChild.remove(); };
+  const setze = (v, s) => { v.srcObject = s; v.play().catch(() => { }); };
+  const setzeEigen = s => { setze(video.eigen, s); if (solo) setze(video.gegner, s); };
+
+  /* Brett zeichnen */
+  const brett = $('brett'), bild = new Bild(brett.querySelector('canvas')), lupenbild = new Bild($('lupe').querySelector('canvas'));
+  let teile = [], planStand = '';
+  const einpassen = (W, H, v) => { const w = Math.min(W, H * v), h = w / v; return [(W - w) / 2, (H - h) / 2, w, h]; };
+  const besitzer = () => S.sicht === 'gegner' ? du : ich;
+  const roh = () => S.sicht === 'eigen' && S.eigen === 'ecken';
+  function plane() {
+    const W = brett.clientWidth, H = brett.clientHeight, p = besitzer(), v = video[S.sicht], hat = v.videoWidth > 0;
+    const stand = JSON.stringify([W, H, p?.zonen, roh() && ich.ecken, S.sicht, S.art, S.eigen, S.wahl, S.dreh, p?.mass, S.art === 'digital' && p?.stand, S.sicht === 'eigen' && S.eigen === 'karten' && funde, hat, v.videoWidth, v.videoHeight]);
+    if (stand === planStand || ziehen) return; planStand = stand;
+    const dpr = Math.min(2, devicePixelRatio || 1), c = bild.canvas; c.width = W * dpr; c.height = H * dpr;
+    $('unten').replaceChildren(); if (S.sicht !== 'gegner' || S.art !== 'digital' || !hat) zeigeDigital([]);
+    const R = $('rahmen'); R.querySelectorAll(':scope>:not(.ping)').forEach(e => e.remove());
+    $('leer').textContent = hat ? '' : S.sicht === 'eigen' ? 'Noch kein Bild von deiner Matte. Über „Verbinden“ dein Handy als Kamera koppeln.' : du ? `${du.name} ist da. Das Kamerabild fehlt noch.` : 'Noch niemand gegenüber. Über „Verbinden“ den Einladungslink schicken.';
+    teile = []; if (!hat || !p) return;
+    const lage = (e, x, y, w, h) => { Object.assign(e.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }); return e; };
+    if (roh()) {
+      const d = einpassen(W, H, v.videoWidth / v.videoHeight); teile = [{ r: [0, 0, 1, 1], d, roh: true }];
+      const pkt = ich.ecken.map(([x, y]) => [d[0] + x * d[2], d[1] + y * d[3]]);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), pg = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      const linie = () => pg.setAttribute('points', pkt.map(q => q.join()).join(' ')); linie(); svg.append(pg); R.append(svg);
+      pkt.forEach((q, i) => {
+        const g = el('button', { className: 'ecke', title: ['Ecke oben links', 'Ecke oben rechts', 'Ecke unten rechts', 'Ecke unten links'][i] });
+        const setz = () => { g.style.left = q[0] + 'px'; g.style.top = q[1] + 'px'; linie(); }; setz(); R.append(g);
+        const neu = (x, y) => { const n = ich.ecken.map(a => [...a]); n[i] = [zahl((x - d[0]) / d[2], 0, 1, 0), zahl((y - d[1]) / d[3], 0, 1, 0)]; if (!istKonvex(n)) return; ich.ecken = n; q[0] = d[0] + n[i][0] * d[2]; q[1] = d[1] + n[i][1] * d[3]; setz(); };
+        zieh(g, (dx, dy, s) => neu(s[0] + dx, s[1] + dy), () => [...q], () => { S.auto = false; merke('auto', false); werkzeug(); });
+        g.onkeydown = e => { const k = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] }[e.key]; if (k) { e.preventDefault(); S.auto = false; neu(q[0] + k[0], q[1] + k[1]); melde(); } };
+      });
+      return;
+    }
+    if (S.sicht === 'gegner' && S.art !== 'matte') {
+      teile = kacheln(p.zonen.filter(z => !z.aus), W, H, p.mass).map(k => ({ r: [k.z.x, k.z.y, k.z.w, k.z.h], d: [k.x, k.y, k.w, k.h], z: k.z }));
+      for (const t of teile) R.append(lage(el('div', { className: 'zone' }, el('b', { textContent: t.z.name })), ...t.d));
+      if (S.art === 'digital') { for (const t of teile) $('unten').append(lage(el('div'), ...t.d)); zeigeDigital(p.karten || []); }
+      return;
+    }
+    const d = einpassen(W, H, p.mass.b / p.mass.h), dreh = S.dreh && S.sicht === 'gegner'; teile = [{ r: [0, 0, 1, 1], d }];
+    if (S.sicht === 'eigen' && S.eigen === 'karten') {
+      for (const s of er.spuren) {
+        const quer = Math.abs(Math.sin(s.w)) > 0.7, bb = (quer ? 88 : 63) / p.mass.b * d[2], hh = (quer ? 63 : 88) / p.mass.h * d[3];
+        const f = lage(el('button', { className: `fund${s.name ? ' sicher' : ''}`, title: 'Karte festlegen', onclick: () => { if (!$('kartendialog').open) frageKarte(s); }, onpointerdown: e => { e.preventDefault(); frageKarte(s); } }, el('b', { textContent: s.name || 'Antippen' })), d[0] + s.x / p.mass.b * d[2] - bb / 2, d[1] + s.y / p.mass.h * d[3] - hh / 2, bb, hh); R.append(f);
+      }
+      return;
+    }
+    p.zonen.forEach((z, i) => {
+      const x = dreh ? 1 - z.x - z.w : z.x, y = dreh ? 1 - z.y - z.h : z.y, bearb = S.sicht === 'eigen';
+      if (z.aus && !bearb) return;
+      const e = lage(el('div', { className: `zone innen${bearb ? ' bearbeiten' : ''}${bearb && i === S.wahl ? ' gewaehlt' : ''}` }, el('b', { textContent: z.name + (z.aus ? ' (ausgeblendet)' : '') })), d[0] + x * d[2], d[1] + y * d[3], z.w * d[2], z.h * d[3]);
+      if (bearb) {
+        const zeige = () => lage(e, d[0] + z.x * d[2], d[1] + z.y * d[3], z.w * d[2], z.h * d[3]);
+        zieh(e, (dx, dy, s) => { z.x = zahl(s.x + dx / d[2], 0, 1 - z.w, 0); z.y = zahl(s.y + dy / d[3], 0, 1 - z.h, 0); zeige(); }, () => ({ ...z }), () => { S.wahl = i; werkzeug(); });
+        const g = el('i'); e.append(g);
+        zieh(g, (dx, dy, s) => { z.w = zahl(s.w + dx / d[2], 0.04, 1 - z.x, 0.1); z.h = zahl(s.h + dy / d[3], 0.06, 1 - z.y, 0.1); zeige(); }, () => ({ ...z }), () => { S.wahl = i; werkzeug(); });
+      }
+      R.append(e);
+    });
+  }
+  // Digitales Feld: erkannte Karten als Bild, alles andere als Ausschnitt aus dem Livebild
+  const kartenBilder = new Map();
+  const kachelFuer = (x, y) => { let best = null, dm = 1e9; for (const t of teile) { const dx = Math.max(t.r[0] - x, 0, x - t.r[0] - t.r[2]), dy = Math.max(t.r[1] - y, 0, y - t.r[1] - t.r[3]), e = dx * dx + dy * dy; if (e < dm) { dm = e; best = t; } } return best; };
+  function zeigeDigital(karten) {
+    const da = new Set();
+    for (const k of karten) {
+      const t = kachelFuer(k.x, k.y); if (!t) continue; da.add(k.id);
+      let e = kartenBilder.get(k.id); if (!e) { e = el('img', { className: 'karte' }); kartenBilder.set(k.id, e); $('digital').append(e); }
+      e.alt = k.name; if (k.img) { if (e.getAttribute('src') !== k.img) e.src = k.img; } else e.removeAttribute('src');
+      const s = t.d[2] / (t.r[2] * du.mass.b), b = 63 * s, h = 88 * s; let u = (k.x - t.r[0]) / t.r[2], v = (k.y - t.r[1]) / t.r[3], w = k.w;
+      const viertel = Math.round(w / (Math.PI / 2)) * Math.PI / 2; if (Math.abs(w - viertel) < 0.2) w = viertel;
+      if (S.dreh) { u = 1 - u; v = 1 - v; w += Math.PI; }
+      Object.assign(e.style, { width: b + 'px', height: h + 'px', left: t.d[0] + u * t.d[2] - b / 2 + 'px', top: t.d[1] + v * t.d[3] - h / 2 + 'px', transform: `rotate(${w}rad)`, zIndex: 20 - k.lage });
+    }
+    for (const [id, e] of kartenBilder) if (!da.has(id)) { e.remove(); kartenBilder.delete(id); }
+  }
+  const reste = () => (du.rest || []).flatMap(q => teile.flatMap(t => {
+    const x0 = Math.max(q[0], t.r[0]), y0 = Math.max(q[1], t.r[1]), x1 = Math.min(q[0] + q[2], t.r[0] + t.r[2]), y1 = Math.min(q[1] + q[3], t.r[1] + t.r[3]); if (x1 <= x0 || y1 <= y0) return [];
+    let u = (x0 - t.r[0]) / t.r[2], v = (y0 - t.r[1]) / t.r[3]; const b = (x1 - x0) / t.r[2], h = (y1 - y0) / t.r[3]; if (S.dreh) { u = 1 - u - b; v = 1 - v - h; }
+    return [{ r: [x0, y0, x1 - x0, y1 - y0], d: [t.d[0] + u * t.d[2], t.d[1] + v * t.d[3], b * t.d[2], h * t.d[3]] }];
+  }));
+  let ziehen = false;
+  function zieh(e, bewege, anfang, ende) {
+    e.addEventListener('pointerdown', a => {
+      a.preventDefault(); a.stopPropagation(); e.setPointerCapture(a.pointerId); const s = anfang(); ziehen = true;
+      const m = b => bewege(b.clientX - a.clientX, b.clientY - a.clientY, s);
+      const u = () => { e.removeEventListener('pointermove', m); ziehen = false; planStand = ''; ende(); melde(); };
+      e.addEventListener('pointermove', m); e.addEventListener('pointerup', u, { once: true }); e.addEventListener('pointercancel', u, { once: true });
+    });
+  }
+  function rahmenbild() {
+    requestAnimationFrame(rahmenbild); plane();
+    const v = video[S.sicht], p = besitzer(), dpr = Math.min(2, devicePixelRatio || 1), fein = { hell: S.hell, scharf: S.scharf ? 0.7 : 0 };
+    if (!teile.length || v.readyState < 2) { if (!teile.length) bild.zeichne(null); }
+    else bild.zeichne(v, roh() ? IDENT : eckenZuH(p.ecken), (S.sicht === 'gegner' && S.art === 'digital' ? reste() : teile).map(t => ({ r: t.r, d: t.d.map(n => n * dpr) })), { ...fein, hell: S.sicht === 'gegner' ? S.hell : 1, dreh: S.dreh && S.sicht === 'gegner' });
+    if (S.lupe) {
+      const lv = video[S.lupe.sicht], lp = S.lupe.sicht === 'gegner' ? du : ich;
+      if (lv.readyState >= 2 && lp) { const w = 96 / lp.mass.b, h = 96 / lp.mass.h; lupenbild.zeichne(lv, eckenZuH(lp.ecken), [{ r: [S.lupe.x - w / 2, S.lupe.y - h / 2, w, h], d: [0, 0, 640, 640] }], { ...fein, dreh: S.lupe.dreh }); }
+    }
+  }
+
+  /* Zeigen und Lupe */
+  let zurueck; // nach dem Hinweis auf die eigene Matte wieder zum Gegner wechseln
+  function ping(sicht, x, y) {
+    if (S.sicht !== sicht || roh()) { if (sicht !== 'eigen') return; const v = S.sicht; S.sicht = 'eigen'; S.eigen = 'zonen'; reiter(); plane(); if (v === 'gegner') { clearTimeout(zurueck); zurueck = setTimeout(() => { if (S.sicht === 'eigen' && !ziehen) { S.sicht = 'gegner'; reiter(); } }, 3500); } }
+    for (const t of teile) {
+      let u = (x - t.r[0]) / t.r[2], v = (y - t.r[1]) / t.r[3]; if (u < 0 || v < 0 || u > 1 || v > 1) continue;
+      if (S.dreh && sicht === 'gegner') { u = 1 - u; v = 1 - v; }
+      const e = el('div', { className: 'ping' }); e.style.left = t.d[0] + u * t.d[2] + 'px'; e.style.top = t.d[1] + v * t.d[3] + 'px'; $('rahmen').append(e); setTimeout(() => e.remove(), 3000); return;
+    }
+  }
+  brett.addEventListener('click', e => {
+    if (S.sicht === 'eigen') return;
+    const b = brett.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top;
+    for (const t of teile) {
+      let u = (px - t.d[0]) / t.d[2], v = (py - t.d[1]) / t.d[3]; if (u < 0 || v < 0 || u > 1 || v > 1) continue;
+      if (S.dreh) { u = 1 - u; v = 1 - v; }
+      const x = t.r[0] + u * t.r[2], y = t.r[1] + v * t.r[3];
+      if (S.geste === 'zeigen') { ping('gegner', x, y); netz?.daten({ t: 'ping', x, y }); } else { S.lupe = { sicht: 'gegner', x, y, dreh: S.dreh }; $('lupe').hidden = false; $('kartenbild').hidden = true; $('suchinfo').textContent = '';
+        const k = S.art === 'digital' && (du.karten || []).find(k => { const dx = (x - k.x) * du.mass.b, dy = (y - k.y) * du.mass.h, c = Math.cos(k.w), s = Math.sin(k.w); return Math.abs(dx * c + dy * s) < 32 && Math.abs(dy * c - dx * s) < 44; });
+        if (k?.img) { $('kartenbild').src = k.img; $('kartenbild').alt = k.name; $('kartenbild').hidden = false; $('suchinfo').textContent = k.name + (probe ? '' : '. Quelle: Scryfall'); } $('lupe').scrollIntoView({ block: 'nearest' }); }
+      return;
+    }
+  });
+
+  /* Werkzeugleiste */
+  const knopf = (t, an, f) => { const k = el('button', { type: 'button', textContent: t, onclick: f }); if (an !== null) k.setAttribute('aria-pressed', an); return k; };
+  function werkzeug() {
+    const W = $('werkzeug'), neu = f => () => { f(); planStand = ''; werkzeug(); };
+    brett.className = S.sicht === 'gegner' ? S.geste : '';
+    if (S.sicht === 'gegner') {
+      const r = el('input', { type: 'range', min: 0.7, max: 2, step: 0.05, value: S.hell, oninput: e => S.hell = +e.target.value });
+      W.replaceChildren(knopf('Digital', S.art === 'digital', neu(() => { S.art = 'digital'; S.erstesMal = false; })), knopf('Live nach Zonen', S.art === 'zonen', neu(() => { S.art = 'zonen'; S.erstesMal = false; })), knopf('Ganzes Feld', S.art === 'matte', neu(() => S.art = 'matte')), el('span', { className: 'abstand' }),
+        knopf('Auf Karte zeigen', S.geste === 'zeigen', neu(() => S.geste = 'zeigen')), knopf('Lupe', S.geste === 'lupe', neu(() => S.geste = 'lupe')), el('span', { className: 'abstand' }),
+        knopf('Drehen', S.dreh, neu(() => S.dreh = !S.dreh)), knopf('Schärfen', S.scharf, neu(() => S.scharf = !S.scharf)), el('label', {}, 'Helligkeit', r));
+      return;
+    }
+    const teil = [knopf('1. Feld', S.eigen === 'ecken', neu(() => S.eigen = 'ecken')), knopf('2. Zonen', S.eigen === 'zonen', neu(() => S.eigen = 'zonen')), knopf('3. Karten', S.eigen === 'karten', neu(() => S.eigen = 'karten')), el('span', { className: 'abstand' })];
+    if (S.eigen === 'ecken') {
+      const c = el('input', { type: 'checkbox', checked: S.auto, onchange: e => { S.auto = e.target.checked; merke('auto', S.auto); werkzeug(); } });
+      teil.push(knopf('Ohne Matte', !ich.matte, neu(() => { S.auto = false; merke('auto', false); feldart(false); })), knopf('Mit Matte', ich.matte, neu(() => { S.auto = true; merke('auto', true); feldart(true); })));
+      if (!ich.matte) teil.push(el('span', { textContent: 'Das ganze Bild ist dein Feld. Steht das Handy schräg, zieh die Punkte auf ein Rechteck auf dem Tisch.' }));
+      else teil.push(el('label', {}, c, 'Eckmarker suchen'), el('span', { id: 'markerinfo', textContent: S.auto ? `${S.gefunden} von 4 gefunden` : 'Ziehe die gelben Punkte auf die Ecken der Matte.' }));
+    } else if (S.eigen === 'karten') {
+      teil.push(el('span', { id: 'karteninfo' }), knopf('Leeres Feld merken', null, leerMerken), ...(ich.matte ? [] : [knopf('Karte neu messen', null, () => { ich.gemessen = false; karteninfo(); })]), ...(probe || EINGEBETTET ? [] : [knopf('Deckliste', null, () => $('deckdialog').showModal())]));
+    } else {
+      const z = ich.zonen[S.wahl], v = el('select', { ariaLabel: 'Vorlage', onchange: neu.call(null, () => { }) });
+      v.append(el('option', { textContent: 'Vorlage laden …', value: '' }), el('option', { textContent: 'Commander', value: 'commander' }), el('option', { textContent: 'Standard', value: 'standard' }));
+      v.onchange = () => { if (v.value) { ich.zonen = kopie(VORLAGEN[v.value]); S.wahl = -1; planStand = ''; melde(); werkzeug(); } };
+      if (z) {
+        const n = el('input', { value: z.name, maxLength: 40, ariaLabel: 'Name der Zone', oninput: e => { z.name = e.target.value; melde(); } });
+        const a = el('select', { ariaLabel: 'Darstellung', onchange: e => { z.art = e.target.value; melde(); } }, el('option', { value: 'feld', textContent: 'Großes Feld', selected: z.art === 'feld' }), el('option', { value: 'stapel', textContent: 'Kleiner Stapel', selected: z.art !== 'feld' }));
+        const s = el('input', { type: 'checkbox', checked: !z.aus, onchange: e => { z.aus = !e.target.checked; melde(); } });
+        teil.push(n, a, el('label', {}, s, 'Gegner sieht sie'), knopf('Löschen', null, neu(() => { ich.zonen.splice(S.wahl, 1); S.wahl = -1; melde(); })));
+      }
+      teil.push(knopf('Neue Zone', null, neu(() => { ich.zonen.push({ name: 'Neue Zone', art: 'stapel', x: 0.42, y: 0.38, w: 0.12, h: 0.26 }); S.wahl = ich.zonen.length - 1; melde(); })), v);
+    }
+    W.replaceChildren(...teil); karteninfo();
+  }
+  const reiter = () => { for (const b of $('reiter').children) b.setAttribute('aria-current', b.dataset.sicht === S.sicht); planStand = ''; werkzeug(); };
+  $('reiter').onclick = e => { clearTimeout(zurueck); if (e.target.dataset.sicht) { S.sicht = e.target.dataset.sicht; reiter(); } };
+
+  /* Eckmarker suchen */
+  function feldart(matte) {
+    if (ich.matte === matte) return; merke(ich.matte ? 'zonen-matte' : 'zonen-tisch', ich.zonen);
+    ich.matte = matte; ich.zonen = lies(matte ? 'zonen-matte' : 'zonen-tisch', kopie(VORLAGEN.commander)); S.wahl = -1; er.leer = null; er.spuren = [];
+    if (matte) ich.mass = { b: MATTE.b, h: MATTE.h }; else { ich.mass = { ...TISCH }; ich.gemessen = false; ich.ecken = kopie(GANZES_BILD); }
+    planStand = ''; melde(); werkzeug();
+  }
+  const detektor = new AR.Detector({ dictionaryName: 'ARUCO_MIP_36h12', maxHammingDistance: 4 }), suchbild = document.createElement('canvas'), sc = suchbild.getContext('2d', { willReadFrequently: true });
+  setInterval(() => {
+    const v = video.eigen; if (!S.auto || ziehen || v.readyState < 2) return;
+    suchbild.width = Math.min(1440, v.videoWidth); suchbild.height = Math.round(suchbild.width * v.videoHeight / v.videoWidth);
+    sc.drawImage(v, 0, 0, suchbild.width, suchbild.height);
+    let m = []; try { m = detektor.detect(sc.getImageData(0, 0, suchbild.width, suchbild.height)); } catch { }
+    // Mitte über den Diagonalenschnitt, damit sie auch bei schräger Kamera stimmt
+    const mitte = ([a, b, c, d]) => { const n = (a.x - c.x) * (b.y - d.y) - (a.y - c.y) * (b.x - d.x), p = a.x * c.y - a.y * c.x, q = b.x * d.y - b.y * d.x; return [(p * (b.x - d.x) - (a.x - c.x) * q) / n / suchbild.width, (p * (b.y - d.y) - (a.y - c.y) * q) / n / suchbild.height]; };
+    const f = MARKER_IDS.map(id => m.find(k => k.id === id)); S.gefunden = f.filter(Boolean).length;
+    if ($('markerinfo')) $('markerinfo').textContent = `${S.gefunden} von 4 gefunden`;
+    if (S.gefunden < 4) return;
+    const n = markerZuEcken(f.map(k => mitte(k.corners))); if (!n || !istKonvex(n)) return;
+    if (!ich.matte) { feldart(true); notiz('Gedruckte Matte erkannt'); }
+    if (Math.max(...n.flatMap((q, i) => [Math.abs(q[0] - ich.ecken[i][0]), Math.abs(q[1] - ich.ecken[i][1])])) > 0.002) { ich.ecken = n; melde(); }
+  }, 1200);
+
+  /* Karten erkennen */
+  const er = new Erkenner(), erGegner = probe && new Erkenner(); let funde = '', letzteKarten = '', deckNr = 0, gefragt = null;
+  for (const g of lies('gelernt', [])) if (!probe && (g.img === null || BILD_OK.test(g.img))) er.vorlagen.push({ name: g.name, img: g.img, m: Uint8Array.from(atob(g.m), c => c.charCodeAt(0)), gelernt: true });
+  function karteninfo() {
+    const i = $('karteninfo'); if (!i) return;
+    i.textContent = video.eigen.readyState < 2 ? 'Erst die Kamera verbinden.' : !er.bereit ? 'Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !ich.matte && !ich.gemessen ? 'Leg jetzt eine einzelne Karte gerade aufs leere Feld.' : !er.vorlagen.length ? (EINGEBETTET ? 'Leg Karten hin, tippe sie an und benenne sie. Danach werden sie erkannt.' : 'Lade deine Deckliste, damit Karten erkannt werden.') : `${er.spuren.filter(s => s.name).length} von ${er.spuren.length} Karten erkannt. Falsch oder offen? Karte antippen.`;
+  }
+  function leerMerken() { if (video.eigen.readyState < 2) return; er.merkeLeer(video.eigen, ich.ecken, ich.mass); planStand = ''; karteninfo(); }
+  // Ausgeblendete Zonen verlassen das Gerät nicht als Kartendaten.
+  const packe = (e, p) => {
+    const m = p.mass, zu = (x, y) => p.zonen.some(z => z.aus && x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h), r3 = n => Math.round(n * 1000) / 1000;
+    const k = e.spuren.map(s => ({ id: s.id, name: s.name, img: s.img, x: r3(s.x / m.b), y: r3(s.y / m.h), w: Math.round(s.w * 50) / 50, lage: s.lage })).filter(s => !zu(s.x, s.y));
+    const r = [...e.rest.map(([x, y, w, h]) => [x, y, w, h]), ...e.spuren.filter(s => !s.name).map(s => { const c = Math.abs(Math.cos(s.w)), i = Math.abs(Math.sin(s.w)), b = 66 * c + 92 * i, h = 92 * c + 66 * i; return [s.x - b / 2, s.y - h / 2, b, h]; })].map(q => [r3(q[0] / m.b), r3(q[1] / m.h), r3(q[2] / m.b), r3(q[3] / m.h)]).filter(q => !zu(q[0] + q[2] / 2, q[1] + q[3] / 2));
+    return { t: 'karten', k: k.filter(s => s.name), r };
+  };
+  const nimm = d => { du.karten = d.karten; du.rest = d.rest; du.stand = (du.stand || 0) + 1; if (S.erstesMal && d.karten.length) { S.erstesMal = false; S.art = 'digital'; planStand = ''; werkzeug(); } };
+  setInterval(() => {
+    if (ziehen) return;
+    const v = video.eigen;
+    if (v.readyState >= 2) {
+      if (!ich.matte && !ich.gemessen) { const h = Math.round(ich.mass.b * v.videoHeight / v.videoWidth); if (Math.abs(h - ich.mass.h) > 1) { ich.mass = { b: ich.mass.b, h }; er.leer = null; melde(); } if (er.bereit) { const m = er.messe(v, ich.ecken, ich.mass); if (m) { ich.mass = m; ich.gemessen = true; notiz('Kartengröße gemessen'); melde(); planStand = ''; } } }
+      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { const d = packe(er, ich), s = JSON.stringify(d); funde = JSON.stringify(er.spuren.map(q => [q.id, q.name, Math.round(q.x), Math.round(q.y), Math.round(q.w * 5)])); if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm({ karten: d.k, rest: d.r }); } }
+      karteninfo();
+    }
+    if (probe && du && video.gegner.readyState >= 2 && erGegner.bereit && erGegner.suche(video.gegner, du.ecken, du.mass)) { const d = packe(erGegner, du); nimm({ karten: d.k, rest: d.r }); }
+  }, 1300);
+  const ausschnitt = new Bild($('kartenausschnitt'));
+  function frageKarte(s) {
+    gefragt = s; $('welche').value = s.name || ''; $('welcheinfo').textContent = ''; $('decknamen').replaceChildren(...[...new Set(er.vorlagen.map(v => v.name))].sort().map(value => el('option', { value })));
+    const c = Math.cos(s.w), i = Math.sin(s.w), q = [[-31.5, -44], [31.5, -44], [31.5, 44], [-31.5, 44]].map(([x, y]) => abbilden(eckenZuH(ich.ecken), (s.x + x * c - y * i) / ich.mass.b, (s.y + x * i + y * c) / ich.mass.h));
+    ausschnitt.zeichne(video.eigen, eckenZuH(q), [{ r: [0, 0, 1, 1], d: [0, 0, 252, 352] }], { scharf: 0.7 }); $('kartendialog').showModal();
+  }
+  function lerne(name, img) {
+    const m = er.lerne(gefragt, name, img); merke('gelernt', [...lies('gelernt', []), ...(probe || (img && !BILD_OK.test(img)) ? [] : [{ name, img, m: btoa(String.fromCharCode(...m)) }])].slice(-300)); planStand = ''; funde += '.'; $('kartendialog').close();
+  }
+  $('kartenform').onsubmit = async e => {
+    e.preventDefault(); const n = $('welche').value.trim(); if (!n) return; const v = er.vorlagen.find(v => v.name.toLowerCase() === n.toLowerCase()); if (v) return lerne(v.name, v.img);
+    if (EINGEBETTET) return lerne(n, $('kartenausschnitt').toDataURL('image/jpeg', 0.85)); // ohne Scryfall: eigener Ausschnitt als Bild
+    $('welcheinfo').textContent = 'Suche …'; let k = null; try { k = await sucheKarte(n); } catch { } if (!k) return $('welcheinfo').textContent = 'Diese Karte habe ich nicht gefunden.'; const s = seiten(k)[0]; lerne(s.name, s.img);
+  };
+  $('verdeckt').onclick = () => lerne('Verdeckte Karte', null); $('kartenzu').onclick = () => $('kartendialog').close();
+  async function deckLaden(text) {
+    const nr = ++deckNr; er.vorlagen = er.vorlagen.filter(v => v.gelernt); $('deckinfo').textContent = 'Karten werden geladen …';
+    try { await ladeDeck(text, { neu: v => { if (nr === deckNr) er.vorlagen.push(v); }, stand: s => { if (nr === deckNr) $('deckinfo').textContent = s; }, abbruch: () => nr !== deckNr }); } catch { $('deckinfo').textContent = 'Scryfall ist gerade nicht erreichbar. Bitte später noch einmal laden.'; }
+  }
+  $('deck').value = lies('deck', ''); $('deckzu').onclick = () => $('deckdialog').close();
+  $('deckladen').onclick = () => { merke('deck', $('deck').value); if ($('deck').value.trim()) deckLaden($('deck').value); };
+  if (!probe && !EINGEBETTET && $('deck').value.trim()) deckLaden($('deck').value);
+  if (solo && EINGEBETTET) fetch('testdeck.json').then(a => a.ok ? a.json() : []).then(async l => { // mitgeliefertes Testdeck
+    for (const k of l) try { er.vorlagen.push(await ladeVorlage({ name: k.name, img: k.img, klein: k.img })); } catch { }
+    karteninfo();
+  }).catch(() => { });
+
+  /* Spielstand */
+  function anzeigen() {
+    const bau = (wo, p, eigen) => {
+      wo.className = `spieler ${eigen ? '' : 'gegner'} ${zug.platz === (eigen ? platz : 3 - platz) ? 'dran' : ''}`;
+      const aendere = (k, d) => () => { ich[k] = k === 'leben' ? ich[k] + d : Math.max(0, ich[k] + d); melde(); anzeigen(); };
+      const kn = (k, d, n) => { const b = knopf(d > 0 ? '+' : '−', null, aendere(k, d)); b.ariaLabel = `${n} ${d > 0 ? 'erhöhen' : 'senken'}`; return b; };
+      const o = el('output', { textContent: p ? p.leben : '–' });
+      wo.replaceChildren(el('h3', { textContent: p ? p.name : 'Wartet auf Gegner' }), el('div', { className: 'leben' }, ...(eigen ? [kn('leben', -1, 'Leben'), o, kn('leben', 1, 'Leben')] : [o])),
+        el('div', { className: 'neben' }, ...ZAEHLER.filter(([k]) => eigen || p?.[k]).map(([k, n]) => el('div', {}, el('span', { textContent: n }), ...(eigen ? [kn(k, -1, n)] : []), el('strong', { textContent: p[k] }), ...(eigen ? [kn(k, 1, n)] : [])))));
+    };
+    bau($('pgegner'), du, false); bau($('pich'), ich, true);
+    $('zug').textContent = zug.platz === platz ? 'Zug beenden' : `${du?.name || 'Gegner'} ist am Zug`; $('zug').disabled = zug.platz !== platz;
+  }
+  $('zug').onclick = () => { zug = { platz: 3 - platz, nr: zug.nr + 1 }; melde(); anzeigen(); if (probe) setTimeout(() => { zug = { platz, nr: zug.nr + 1 }; anzeigen(); }, 3000); };
+  const zufall = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+  const wurf = (art, wert) => { notiz(`${ich.name || 'Du'}: ${art === 'w20' ? `W20 zeigt ${wert}` : wert ? 'Kopf' : 'Zahl'}`); netz?.daten({ t: 'wurf', art, wert }); };
+  $('wuerfel').onclick = () => wurf('w20', zufall(20) + 1); $('muenze').onclick = () => wurf('muenze', zufall(2));
+
+  /* Karte nachschlagen (Bilder und Daten: Scryfall) */
+  let letzte = 0;
+  async function zeigeKarte(n) {
+    n = gekuerzt(n, 80).trim(); if (!n || Date.now() - letzte < 600) return; letzte = Date.now();
+    $('lupe').hidden = false; $('suchinfo').textContent = 'Suche …';
+    try {
+      const a = await fetch('https://api.scryfall.com/cards/named?fuzzy=' + encodeURIComponent(n)), k = await a.json();
+      const u = k.image_uris?.normal || k.card_faces?.[0]?.image_uris?.normal;
+      if (!a.ok || !/^https:\/\/[a-z.]*scryfall\.io\//.test(u || '')) { $('suchinfo').textContent = 'Keine eindeutige Karte gefunden.'; return; }
+      $('kartenbild').src = u; $('kartenbild').alt = k.name; $('kartenbild').hidden = false; $('suchinfo').textContent = `${k.name}. Quelle: Scryfall`; return k.name;
+    } catch { $('suchinfo').textContent = 'Die Kartensuche ist hier gerade nicht erreichbar.'; }
+  }
+  $('suche').onsubmit = async e => { e.preventDefault(); const n = await zeigeKarte($('kartenname').value); if (n) netz?.daten({ t: 'karte', name: n }); };
+
+  /* Geräte verbinden */
+  const lage = { peer: 'verbinde', fehler: '', tisch: false, kam: false };
+  const status = () => {
+    $('netzstatus').textContent = probe ? 'Probetisch mit simulierter Kamera und erfundenen Karten' : solo ? `Allein testen · Kamera ${lage.kam ? 'läuft' : 'fehlt'}` : lage.fehler || (lage.peer !== 'bereit' ? 'Verbinde …' : `Gegner ${lage.tisch ? 'verbunden' : 'fehlt'} · Deine Kamera ${lage.kam ? 'läuft' : 'fehlt'}`);
+    $('dialoginfo').textContent = probe ? '' : [lage.fehler, lage.kam && 'Deine Kamera ist verbunden.', lage.tisch && `${du?.name || 'Dein Gegenüber'} ist verbunden.`].filter(Boolean).join(' ');
+  };
+  async function eigeneKamera(s) { setzeEigen(s); lage.kam = true; netz?.sende('matte', s, w => w.rolle === 'tisch'); status(); }
+  if (solo && EINGEBETTET) $('dialog').showModal();
+  else if (!probe) {
+    netz = new Netz({ code, platz, rolle: 'tisch', on: {
+      status: (s, f) => { lage.peer = s; lage.fehler = s === 'bereit' ? '' : s === 'belegt' ? 'Dieser Platz ist schon besetzt. Neuer Versuch läuft …' : `Keine Verbindung (${f}). Neuer Versuch läuft …`; status(); },
+      link: (w, an) => { if (w.rolle === 'tisch') { lage.tisch = an; if (an) { netz.daten({ t: 'stand', s: ich, zug }); letzteKarten = ''; } notiz(an ? 'Gegner verbunden' : 'Verbindung zum Gegner unterbrochen'); } else if (w.platz === platz) lage.kam = an; status(); },
+      stream: (w, art, s) => { if (art === 'ton') { $('stimme').srcObject = s; $('stimme').play().catch(() => { }); } else if (w.platz === platz) { setzeEigen(s); lage.kam = true; status(); } else if (!solo) setze(video.gegner, s); },
+      daten: (w, d) => {
+        if (w.rolle !== 'tisch' || solo) return;
+        if (d.t === 'stand') { const p = pruefeSpieler(d.s); if (p) du = { ...p, karten: du?.karten, rest: du?.rest, stand: du?.stand }; if (d.zug && [1, 2].includes(d.zug.platz) && Number.isInteger(d.zug.nr) && d.zug.nr > zug.nr) { zug = { platz: d.zug.platz, nr: d.zug.nr }; sichern(); } anzeigen(); status(); }
+        if (d.t === 'karten' && du) nimm(pruefeKarten(d));
+        if (d.t === 'ping' && Number.isFinite(d.x) && Number.isFinite(d.y)) ping('eigen', d.x, d.y);
+        if (d.t === 'wurf') notiz(`${du?.name || 'Gegner'}: ${d.art === 'w20' ? `W20 zeigt ${zahl(d.wert, 1, 20, 1)}` : d.wert ? 'Kopf' : 'Zahl'}`);
+        if (d.t === 'karte' && typeof d.name === 'string') { notiz(`${du?.name || 'Gegner'} zeigt eine Karte`); zeigeKarte(d.name); }
+      } } });
+    const q = qrcode(0, 'M'); q.addData(link(code, platz, 'kamera')); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    $('grosscode').textContent = code; $('dialog').showModal();
+  } else {
+    probetische = [new Probetisch(0), new Probetisch(1)];
+    setze(video.eigen, await probetische[0].start()); setze(video.gegner, await probetische[1].start());
+    du = { name: 'Mira', leben: 37, gift: 0, kommandeur: 4, mass: { b: MATTE.b, h: MATTE.h }, ecken: [[0.09, 0.13], [0.93, 0.07], [0.96, 0.92], [0.06, 0.95]], zonen: kopie(VORLAGEN.commander) };
+    er.vorlagen = probetische[0].vorlagen(); erGegner.vorlagen = probetische[1].vorlagen(); feldart(true); S.auto = true;
+    ich.ecken = [[0.12, 0.1], [0.9, 0.12], [0.96, 0.93], [0.05, 0.9]];
+    const warte = async v => { while (v.readyState < 2) await new Promise(r => setTimeout(r, 50)); };
+    await warte(video.eigen); await warte(video.gegner); er.merkeLeer(video.eigen, ich.ecken, ich.mass); erGegner.merkeLeer(video.gegner, du.ecken, du.mass); probetische.forEach(p => p.male());
+    $('einladen').textContent = 'Beenden'; $('ton').hidden = true;
+  }
+  $('einladen').onclick = () => { if (!probe) return $('dialog').showModal(); probetische.forEach(p => p.stopp()); location.reload(); };
+  $('zu').onclick = () => $('dialog').close();
+  $('kopieren').onclick = async () => { const u = link(code, 3 - platz); try { await navigator.clipboard.writeText(u); $('kopieren').textContent = 'Link kopiert'; } catch { $('einladtext').textContent = u; } };
+  $('webcam').onclick = async () => { try { await eigeneKamera(await holeKamera({ facingMode: { ideal: 'environment' } })); $('dialog').close(); } catch (e) { $('dialoginfo').textContent = kameraFehler(e); } };
+  let ton = null; $('ton').onclick = async () => {
+    if (ton) { ton.getTracks().forEach(t => t.stop()); ton = null; netz.stoppe('ton'); }
+    else try { ton = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); netz.sende('ton', ton, w => w.rolle === 'tisch'); } catch { return notiz('Mikrofon ist nicht freigegeben'); }
+    $('ton').textContent = ton ? 'Mikrofon ausschalten' : 'Mikrofon einschalten'; $('ton').setAttribute('aria-pressed', !!ton);
+  };
+  reiter(); anzeigen(); status(); rahmenbild();
+}
+
+/* ---------- Start ---------- */
+$('name').value = gespeichert('name', '');
+const los = o => { const name = $('name').value.trim(); speichere('name', name); return spieltisch({ name: name || (o.probe ? 'Du' : `Spieler ${o.platz}`), leben: +document.querySelector('[name=leben]:checked').value, ...o }); };
+const betrete = (code, platz) => { history.replaceState(null, '', link(code, platz)); return los({ code, platz }); };
+$('solo').onclick = () => { const code = gespeichert('solocode', null) || neuerCode(); speichere('solocode', code); return los({ solo: true, platz: 1, code }); }; // gleicher Code nach dem Neuladen, damit das Handy verbunden bleibt
+$('probe').onclick = () => los({ probe: true, platz: 1, code: 'PROBE' });
+if (einladung.code.length === 8 && einladung.rolle === 'kamera') kameraSeite();
+else if (einladung.code.length === 8) {
+  $('neu').textContent = 'Mitspielen'; $('codeteil').hidden = true;
+  $('startform').onsubmit = e => { e.preventDefault(); betrete(einladung.code, einladung.platz); };
+} else {
+  $('startform').onsubmit = e => { e.preventDefault(); betrete(neuerCode(), 1); };
+  $('beitreten').onclick = () => { const c = saubererCode($('code').value); if (c.length === 8) betrete(c, 2); else $('startinfo').textContent = 'Der Spielcode hat 8 Zeichen.'; };
+}
+if (!window.isSecureContext) $('startinfo').textContent = 'Diese Adresse ist nicht verschlüsselt (https). Die Kamera funktioniert so nicht.';
+if (EINGEBETTET) { $('neu').disabled = $('beitreten').disabled = true; $('startinfo').textContent = 'In dieser Vorschau kannst du allein testen. Das Spiel zu zweit braucht die App unter einer eigenen Adresse.'; }
+}

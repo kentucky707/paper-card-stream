@@ -1,0 +1,74 @@
+// Verbindung über WebRTC. Ein Raum hat zwei Tische (Platz 1 und 2) und je eine Handykamera.
+// Handykamera -> beide Tische (Bild). Tisch 2 -> Tisch 1 (Spielstand). Sprache geht in beide Richtungen.
+const PRAEFIX = 'papiertisch-';
+class Netz {
+  constructor({ code, platz, rolle, on }) {
+    Object.assign(this, { code, platz, rolle, on, links: {}, medien: {}, zu: false });
+    this.id = this.name(platz, rolle);
+    this.ziele = rolle === 'kamera' ? [this.name(1), this.name(2)] : platz === 2 ? [this.name(1)] : [];
+    this.verbinde();
+    this.takt = setInterval(() => this.pflege(), 2000);
+  }
+  name(platz, rolle) { return `${PRAEFIX}${this.code}-${platz}${rolle === 'kamera' ? '-kamera' : ''}`.toLowerCase(); }
+  verbinde() {
+    if (this.zu) return;
+    const p = this.peer = new Peer(this.id, window.PEER_OPTIONEN || {});
+    p.on('open', () => { this.on.status('bereit'); this.pflege(); });
+    p.on('connection', c => { if (this.erlaubt(c.peer)) this.annehmen(c); else c.close(); });
+    p.on('call', a => {
+      if (!this.erlaubt(a.peer)) return a.close();
+      a.answer();
+      a.on('stream', s => this.on.stream(this.wer(a.peer), a.metadata?.art === 'ton' ? 'ton' : 'matte', s));
+    });
+    p.on('disconnected', () => { if (!this.zu && !p.destroyed) setTimeout(() => { try { p.reconnect(); } catch { } }, 1500); });
+    p.on('error', e => {
+      if (e.type === 'peer-unavailable') { for (const z of this.ziele) if (e.message.includes(z) && !this.links[z]?.open) delete this.links[z]; return; }
+      this.on.status(e.type === 'unavailable-id' ? 'belegt' : 'fehler', e.type);
+      if (p.destroyed || e.type === 'unavailable-id') { p.destroy(); clearTimeout(this.neu); this.neu = setTimeout(() => this.verbinde(), 3000); }
+    });
+  }
+  erlaubt(id) { return [this.name(1), this.name(2), this.name(1, 'kamera'), this.name(2, 'kamera')].includes(id) && id !== this.id; }
+  wer(id) { return { platz: id.includes(`-${this.code.toLowerCase()}-1`) ? 1 : 2, rolle: id.endsWith('-kamera') ? 'kamera' : 'tisch' }; }
+  annehmen(c) {
+    const alt = this.links[c.peer];
+    if (alt && alt !== c) alt.close();
+    this.links[c.peer] = c; c.seit = c.gehoert = Date.now();
+    c.on('open', () => { c.gehoert = Date.now(); this.on.link(this.wer(c.peer), true); for (const art in this.medien) this.rufe(c.peer, art); });
+    c.on('data', d => { c.gehoert = Date.now(); if (d && typeof d === 'object' && d.t !== 'hb') this.on.daten(this.wer(c.peer), d); });
+    c.on('close', () => this.trenne(c));
+  }
+  trenne(c) {
+    if (this.links[c.peer] !== c) return;
+    delete this.links[c.peer]; this.on.link(this.wer(c.peer), false);
+  }
+  pflege() {
+    if (!this.peer?.open) return;
+    const t = Date.now();
+    for (const c of Object.values(this.links)) {
+      if (c.open) { try { c.send({ t: 'hb' }); } catch { } }
+      if (t - c.gehoert > 12000) { this.trenne(c); c.close(); }
+    }
+    for (const z of this.ziele) if (!this.links[z]) this.annehmen(this.peer.connect(z, { reliable: true }));
+  }
+  // Gibt einen Stream für alle bestehenden und künftigen Verbindungen frei.
+  sende(art, stream, nur = () => true) {
+    this.medien[art] = { stream, nur };
+    for (const id in this.links) if (this.links[id].open) this.rufe(id, art);
+  }
+  stoppe(art) { delete this.medien[art]; for (const c of Object.values(this.links)) c.rufe?.[art]?.close(); }
+  rufe(id, art) {
+    const { stream, nur } = this.medien[art], link = this.links[id];
+    if (!nur(this.wer(id))) return;
+    link.rufe ||= {}; link.rufe[art]?.close();
+    const a = link.rufe[art] = this.peer.call(id, stream, { metadata: { art } });
+    if (art === 'matte' && a) setTimeout(async () => {
+      for (const s of a.peerConnection?.getSenders() || []) if (s.track?.kind === 'video') {
+        const p = s.getParameters(); p.degradationPreference = 'maintain-resolution';
+        for (const e of p.encodings || []) e.maxBitrate = 6e6;
+        try { await s.setParameters(p); } catch { }
+      }
+    }, 1500);
+  }
+  daten(d) { for (const id in this.links) if (this.wer(id).rolle === 'tisch' && this.links[id].open) this.links[id].send(d); }
+  schliesse() { this.zu = true; clearInterval(this.takt); clearTimeout(this.neu); this.peer?.destroy(); }
+}
