@@ -12,9 +12,10 @@
     <h2 id="starttitel">An diesem Gerät spielen</h2>
     <p id="starttext" class="klein">Hier siehst du das Spielfeld. Am besten eignet sich ein Laptop oder Tablet, dein Handy koppelst du danach als Kamera.</p>
     <label>Dein Name<input id="name" maxlength="24" autocomplete="nickname" placeholder="Spielername"></label>
-    <fieldset id="neuteil"><legend>Lebenspunkte zu Beginn</legend>
-      <label class="wahl"><input type="radio" name="leben" value="20"><span>20</span></label>
-      <label class="wahl"><input type="radio" name="leben" value="40" checked><span>40</span></label></fieldset>
+    <fieldset id="neuteil"><legend>Was spielt ihr?</legend>
+      <label class="wahl"><input type="radio" name="modus" value="standard"><span>Standard</span></label>
+      <label class="wahl"><input type="radio" name="modus" value="commander" checked><span>Commander</span></label>
+      <p class="klein">Setzt Zonen und Lebenspunkte: Standard 20, Commander 40. Dein Mitspieler übernimmt die Wahl.</p></fieldset>
     <button class="haupt" id="neu" type="submit">Neues Spiel eröffnen</button>
     <button type="button" id="solo">Allein testen mit eigener Kamera</button>
     <div class="reihe" id="codeteil"><label>Spielcode vom Mitspieler<input id="code" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="8 Zeichen"></label><button type="button" id="beitreten">Beitreten</button></div>
