@@ -116,7 +116,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   const S = { sicht: 'gegner', art: 'digital', geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null, meins: lies('meinsicht', true), decks: false, mehr: false, vorschau: lies('vorschau', true) };
 
   const sichern = () => { merke(zk('zonen'), ich.zonen); merke('ecken', ich.ecken); for (const k of ['matte', 'mass', 'gemessen', 'dreh', 'hoch']) merke(k, ich[k]); if (!probe) merke(`spiel-${code}-${platz}`, { ...ich, zug, deck: deck?.id || '' }); };
-  const melde = () => { netz?.daten({ t: 'stand', s: ich, zug }); sichern(); };
+  const melde = () => { netz?.daten({ t: 'stand', s: ich, zug }); sendeFriedhof(); sichern(); };
   const notiz = t => { $('verlauf').prepend(el('li', { textContent: t })); while ($('verlauf').children.length > 12) $('verlauf').lastChild.remove(); };
   // Zählt neue Kamerabilder und merkt sich, wie alt das zuletzt gezeigte ist
   const setze = (v, s) => {
@@ -157,7 +157,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   function zoneFuer(zonen, x, y) { let best = -1, dm = 1e9; zonen.forEach((z, i) => { const dx = Math.max(z.x - x, 0, x - z.x - z.w), dy = Math.max(z.y - y, 0, y - z.y - z.h), e = dx * dx + dy * dy; if (e < dm) { dm = e; best = i; } }); return best; }
   function plane() {
     const W = brett.clientWidth, H = brett.clientHeight, p = besitzer(), v = video[S.sicht], hat = v.videoWidth > 0;
-    const stand = JSON.stringify([W, H, p?.zonen, roh() && [ich.ecken, ich.dreh], S.sicht, S.art, S.eigen, S.wahl, S.dreh, gemeinsam(), p?.mass, S.art === 'digital' && [p?.stand, p?.einr, fotos.size], S.sicht === 'gegner' && p && S.art !== 'matte' && sichtZonen(p), S.sicht === 'eigen' && ['karten', 'marken'].includes(S.eigen) && funde, S.eigen === 'marken' && marken?.stand, hat, v.videoWidth, v.videoHeight]);
+    const stand = JSON.stringify([W, H, p?.zonen, roh() && [ich.ecken, ich.dreh], S.sicht, S.art, S.eigen, S.wahl, S.dreh, gemeinsam(), p?.mass, S.art === 'digital' && [p?.stand, p?.einr, fotos.size], S.sicht === 'gegner' && p && S.art !== 'matte' && sichtZonen(p), S.sicht === 'eigen' && ['karten', 'marken'].includes(S.eigen) && funde, S.eigen === 'marken' && marken?.stand, S.sicht === 'gegner' && friedhofVon('gegner').daten().liste.length, hat, v.videoWidth, v.videoHeight]);
     if (stand === planStand || ziehen) return; planStand = stand;
     const dpr = Math.min(2, devicePixelRatio || 1), c = bild.canvas; c.width = W * dpr; c.height = H * dpr;
     $('unten').replaceChildren(); if (S.sicht !== 'gegner' || S.art !== 'digital' || !hat) zeigeDigital([]);
@@ -208,6 +208,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       const eng = gemeinsam(), digital = S.art === 'digital'; // eng: kleinere Zonennamen, die Reihen stehen gespiegelt
       teile = alsTeile(eng ? kacheln(sichtZonen(p), W, H, p.mass, 6, NAMENSZEILE).map(k => ({ ...k, y: H - k.y - k.h + NAMENSZEILE })) : kacheln(sichtZonen(p), W, H, p.mass));
       for (const t of teile) R.append(lage(el('div', { className: eng ? 'zone knapp' : 'zone' }, ...(eng && digital ? [] : [zonenname(t, teile)])), ...t.d));
+      for (const t of teile) if (Friedhof.istZone(t.z)) friedhofSchild(R, 'gegner', t.d[0] + t.d[2] - 4, t.d[1] + 4);
       if (S.art === 'digital') {
         for (const t of teile) $('unten').append(lage(el('div', {}, ...(eng ? [zonenname(t, teile)] : [])), ...t.d)); zeigeDigital(p.karten || []);
         for (const q of reste()) $('unten').append(lage(el('span', { textContent: 'Weitere Karten, siehe „Live nach Zonen“' }), ...q));
@@ -227,6 +228,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     p.zonen.forEach((z, i) => {
       const x = dreh ? 1 - z.x - z.w : z.x, y = dreh ? 1 - z.y - z.h : z.y, bearb = S.sicht === 'eigen' && S.eigen !== 'marken';
       if (z.aus && !bearb) return;
+      if (S.sicht === 'gegner' && Friedhof.istZone(z)) friedhofSchild(R, 'gegner', d[0] + (x + z.w) * d[2] - 4, d[1] + y * d[3] + 4);
       const e = lage(el('div', { className: `zone innen${bearb ? ' bearbeiten' : ''}${bearb && i === S.wahl ? ' gewaehlt' : ''}` }, el('b', { textContent: z.name + (z.aus ? ' (ausgeblendet)' : '') })), d[0] + x * d[2], d[1] + y * d[3], z.w * d[2], z.h * d[3]);
       if (bearb) {
         const zeige = () => lage(e, d[0] + z.x * d[2], d[1] + z.y * d[3], z.w * d[2], z.h * d[3]);
@@ -278,9 +280,10 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   // Das eigene Feld so, wie es beim Gegner ankommt
   function planeMein() {
     const an = gemeinsam(); $('flaeche').classList.toggle('gemeinsam', an); meinFeld.hidden = !an; $('mittellinie').hidden = !tischsicht(); if (!an) return;
-    const W = meinFeld.clientWidth, H = meinFeld.clientHeight, stand = JSON.stringify([W, H, ich.zonen, ich.mass, meinStand, ich.einr]); if (stand === meinPlan) return; meinPlan = stand;
+    const W = meinFeld.clientWidth, H = meinFeld.clientHeight, stand = JSON.stringify([W, H, ich.zonen, ich.mass, meinStand, ich.einr, ablage.liste.length]); if (stand === meinPlan) return; meinPlan = stand;
     meineTeile = alsTeile(kacheln(sichtZonen({ ...ich, karten: meineKarten }, FELD.mein.merker), W, H, ich.mass, 6, NAMENSZEILE));
     const unten = meinFeld.querySelector('.unten'); unten.replaceChildren(...meineTeile.map(t => { const e = el('div', {}, zonenname(t, meineTeile)); Object.assign(e.style, { left: t.d[0] + 'px', top: t.d[1] + 'px', width: t.d[2] + 'px', height: t.d[3] + 'px' }); return e; }));
+    meinFeld.querySelectorAll('.friedhofzahl').forEach(e => e.remove()); for (const t of meineTeile) if (Friedhof.istZone(t.z)) friedhofSchild(meinFeld, 'mein', t.d[0] + t.d[2] - 4, t.d[1] + 4);
     meinFeld.querySelector('p').textContent = meineKarten.length ? '' : er.bereit ? 'Dein Feld. Karten erscheinen hier, sobald sie auf dem Tisch liegen.' : 'Dein Feld erscheint hier, sobald es eingerichtet ist.';
     maleKarten(FELD.mein, meineKarten);
   }
@@ -430,6 +433,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   meinFeld.addEventListener('click', e => { // eigenes Feld: Karte antippen öffnet ihr Menü mit Countern
     if (geradeGezogen || S.geste === 'pfeil') return; const k = karteBei(FELD.mein, e);
     if (k && (marken.sammelt || e.ctrlKey || e.shiftKey || e.metaKey)) return marken.klick(k.id, e);
+    const b = meinFeld.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; if (meineTeile.some(t => Friedhof.istZone(t.z) && x >= t.d[0] && y >= t.d[1] && x <= t.d[0] + t.d[2] && y <= t.d[1] + t.d[3])) return oeffneFriedhof('mein');
     if (zeiger.eigen && (!k || k.id === zeiger.eigen.id)) { markiere('eigen', null); netz?.daten({ t: 'ping', weg: 'mein' }); return; }
     if (k) marken.klick(k.id, e);
   });
@@ -441,6 +445,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       let u = (px - t.d[0]) / t.d[2], v = (py - t.d[1]) / t.d[3]; if (u < 0 || v < 0 || u > 1 || v > 1) continue;
       if (S.dreh) { u = 1 - u; v = 1 - v; }
       const x = t.r[0] + u * t.r[2], y = t.r[1] + v * t.r[3];
+      if (S.geste === 'zeigen' && (t.z ? Friedhof.istZone(t.z) : du.zonen.some(z => !z.aus && Friedhof.istZone(z) && x >= z.x && y >= z.y && x <= z.x + z.w && y <= z.y + z.h))) return oeffneFriedhof('gegner');
       const treffer = (du.karten || []).filter(k => { const dx = Math.abs(x - k.x) * du.mass.b, dy = Math.abs(y - k.y) * du.mass.h; return dx < (k.getappt ? 44 : 32) && dy < (k.getappt ? 32 : 44); }), k = treffer.reduce((a, q) => !a || q.lage <= a.lage ? q : a, null); // die oberste
       if (S.geste === 'zeigen') { // dieselbe Karte oder eine freie Fläche antippen nimmt die Markierung weg
         markiere('gegner', zeiger.gegner && (k ? k.id === zeiger.gegner.id : true) ? null : { x, y, id: k ? k.id : null }); sendeZeiger();
@@ -632,6 +637,24 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     if (s !== meinLetztes) { meinLetztes = s; meineKarten = pruefeKarten(d).karten; meinStand++; }
     if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm({ karten: d.k, rest: d.r, marken: d.m }); }
   }
+  /* Friedhof: jeder Tisch führt die Liste für seinen eigenen und schickt sie dem Gegenüber, siehe friedhof.js */
+  let bereitF = false, fremderFriedhof = { liste: [], raus: [] }, zaehltext = null, zaehle = null, friedhofAlt = '';
+  const kopien = n => { if (!deck?.text) return Infinity; if (zaehltext !== deck.text) { zaehltext = deck.text; zaehle = Friedhof.zaehler(zaehltext); } return zaehle(n); };
+  const friedhofZeigen = () => ich.zonen.some(z => Friedhof.istZone(z) && !z.aus), friedhofDaten = () => friedhofZeigen() ? ablage.daten() : { liste: [], raus: [] }; // eine ausgeblendete Zone bleibt privat
+  const sendeFriedhof = () => { const d = friedhofDaten(), s = JSON.stringify(d); if (s === friedhofAlt) return; friedhofAlt = s; netz?.daten({ t: 'friedhof', d }); };
+  const ablage = new Friedhof.Ablage({ kopien, foto: k => er.foto(k.spur), meldung: notiz, geaendert: () => { if (!bereitF) return; merke(`friedhof-${code}-${platz}`, ablage.daten()); sendeFriedhof(); friedhofFenster.neu(); } });
+  const ablageGegner = probe && new Friedhof.Ablage({ foto: k => erGegner.foto(k.spur), geaendert: () => { if (bereitF) friedhofFenster.neu(); } });
+  const friedhofFenster = Friedhof.fenster({ ablage, namen: () => [...new Set(er.vorlagen.map(v => v.name))].sort(), suche: async n => { const v = er.vorlagen.find(v => v.name.toLowerCase() === n.toLowerCase()); if (v || EINGEBETTET || probe) return v || null; const k = await sucheKarte(n); return k && seiten(k)[0]; } });
+  const friedhofVon = wer => wer === 'mein' || solo ? { eigen: true, titel: () => 'Dein Friedhof', daten: () => ablage.daten() } : { eigen: false, titel: () => `Friedhof von ${gegnername()}`, daten: () => ablageGegner ? ablageGegner.daten() : fremderFriedhof };
+  const oeffneFriedhof = wer => friedhofFenster.oeffne(friedhofVon(wer));
+  const friedhofSchild = (wo, wer, x, y) => { const q = friedhofVon(wer), n = q.daten().liste.length; if (!n) return; const e = Friedhof.schild(n, q.titel(), () => oeffneFriedhof(wer)); e.style.left = x + 'px'; e.style.top = y + 'px'; wo.append(e); };
+  function pruefeFriedhof(a, e, p) {
+    const m = p.mass, hier = (x, y, s) => { const i = s ? zoneVon(p.zonen, s, m, e.zonenMerker ||= new Map()) : p.zonen.findIndex(z => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h); return i >= 0 && Friedhof.istZone(p.zonen[i]); };
+    if (!p.zonen.some(Friedhof.istZone)) return;
+    a.pruefe(e.spuren.map(s => ({ id: s.id, ebene: s.ebene, name: s.name || '', img: s.img, x: s.x, y: s.y, da: !s.fehlt, fest: !!s.fest, verdeckt: !!s.verdeckt || s.name === 'Verdeckte Karte', spur: s, hier: hier(0, 0, { id: s.id, x: s.x / m.b, y: s.y / m.h, w: s.w }) })),
+      e.rest.some(q => hier((q[0] + q[2] / 2) / m.b, (q[1] + q[3] / 2) / m.h)));
+  }
+  bereitF = true; { const alt = lies(`friedhof-${code}-${platz}`, null); if (alt) ablage.lade(alt); }
   const wuerfel = new Wuerfel.Suche; let wuerfelzeit = 0; // echte Würfel auf Karten, siehe wuerfel.js
   marken = Marken.neu({ er, ich, online: !EINGEBETTET, notiz, lies: () => lies(`marken-${code}-${platz}`, null), merke: m => merke(`marken-${code}-${platz}`, m), geaendert: () => verschicke(), korrigiere: s => frageKarte(s),
     zeigeGegner: n => { netz?.daten({ t: 'karte', name: n }); notiz(`Dem Gegner gezeigt: ${n}`); }, spielerNeu: () => anzeigen(), keinWuerfel: id => wuerfel.vergiss(er, id), wahlNeu: () => { meinStand++; }, unter: () => { const u = unterZeiger(fokus.maus()); return u && { id: u.id, fremd: u.p !== platz }; }, fremde: id => du?.karten?.find(k => k.id === id) });
@@ -645,13 +668,13 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     if (v.readyState >= 2) {
       bildlage(v);
       if (!ich.matte && !ich.gemessen) { if (formatSchaetzen()) { planStand = ''; melde(); } if (er.bereit) { const m = er.messe(v, ich.ecken, ich.mass, S.viele); if (m) { S.viele = false; ich.mass = m; ich.gemessen = true; leerSichern(); if (!erledigt[zk('eigen')]) ich.zonen = passendeZonen(ich.modus, m); notiz('Kartengröße gemessen'); melde(); planStand = ''; } } }
-      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { const t = performance.now(); for (const [id, l] of wuerfel.pruefe(er, v)) marken.wuerfel(id, l); wuerfelzeit = performance.now() - t; marken.abgleich(); verschicke(); funde = JSON.stringify([er.spuren.map(q => [q.id, q.name, q.versuche > 5, (q.umriss || q.q).map(a => a.map(n => Math.round(n / 2)))]), er.rest.map(r => r.map(n => Math.round(n / 8)))]); }
+      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { const t = performance.now(); for (const [id, l] of wuerfel.pruefe(er, v)) marken.wuerfel(id, l); wuerfelzeit = performance.now() - t; marken.abgleich(); verschicke(); if (S.anpassen) ablage.neustart(); else pruefeFriedhof(ablage, er, ich); funde = JSON.stringify([er.spuren.map(q => [q.id, q.name, q.versuche > 5, (q.umriss || q.q).map(a => a.map(n => Math.round(n / 2)))]), er.rest.map(r => r.map(n => Math.round(n / 8)))]); }
       if (er.stoss && !(ich.matte && S.auto)) { const e = er.stoss; er.stoss = null; feldNachziehen(e); }
       passeAn(); karteninfo();
     }
     anleitung();
     const einr = !er.bereit ? 0 : er.vorlagen.length ? 2 : 1; if (ich.einr !== einr) { ich.einr = einr; melde(); }
-    if (probe && du && video.gegner.readyState >= 2 && erGegner.bereit && erGegner.suche(video.gegner, du.ecken, du.mass)) { const d = packe(erGegner, du); schickeFotos(erGegner, d, nimmFoto); nimm({ karten: d.k, rest: d.r }); }
+    if (probe && du && video.gegner.readyState >= 2 && erGegner.bereit && erGegner.suche(video.gegner, du.ecken, du.mass)) { const d = packe(erGegner, du); schickeFotos(erGegner, d, nimmFoto); pruefeFriedhof(ablageGegner, erGegner, du); nimm({ karten: d.k, rest: d.r }); }
   }
   // Nächster Durchgang erst nach einer Pause: schnelle Rechner folgen einer getappten Karte sofort, langsame bleiben bedienbar.
   setTimeout(function weiter() { const t = performance.now(); try { pruefen(); } finally { rechenzeit = performance.now() - t; setTimeout(weiter, Math.min(1500, Math.max(300, (performance.now() - t) * 1.5))); } }, 500);
@@ -669,7 +692,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   // Deck wechseln: Karten des vorigen Decks vergessen. Nur umbenannt oder dasselbe Deck: alles bleibt, wie es ist.
   function nimmDeck(d) {
     const anderes = d.id !== deck?.id, laden = anderes || d.text !== deck.text || !deckDa(); deck = d; Decks.benutzt(d); sichern();
-    if (anderes) { er.spuren = []; er.fort = []; er.rest = []; planStand = ''; notiz(`Deck: ${d.name}`); }
+    if (anderes) { ablage.leere(); er.spuren = []; er.fort = []; er.rest = []; planStand = ''; notiz(`Deck: ${d.name}`); }
     if (laden) deckLaden(d.text); werkzeug(); anleitung();
   }
   function benenne() {
@@ -761,7 +784,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   function neuePartie() {
     clearTimeout(partieUhr); gefragtSeit = 0; partieknopf(); for (const wer of ['ich', 'du']) vergiss(wer);
     for (const p of [ich, du]) if (p) Object.assign(p, { leben: MODI[ich.modus].leben, gift: 0, kommandeur: 0 });
-    marken.waehleAb(); marken.raeumeAb(); wuerfel.neu(); marken.vergissSchritte(); markiere('gegner', null); markiere('eigen', null);
+    ablage.leere(); ablageGegner?.leere(); marken.waehleAb(); marken.raeumeAb(); wuerfel.neu(); marken.vergissSchritte(); markiere('gegner', null); markiere('eigen', null);
     const erster = 3 - zug.erster; notiz('Nächste Partie'); setzeZug({ platz: erster, nr: zug.nr + 1, start: true, erster }); // wer eben nicht begonnen hat, beginnt jetzt
     melde(); anzeigen(); werkzeug();
   }
@@ -884,7 +907,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   else if (!probe) {
     netz = new Netz({ code, platz, rolle: 'tisch', on: {
       status: (s, f) => { lage.peer = s; lage.fehler = s === 'bereit' ? '' : s === 'belegt' ? 'Dieser Platz ist schon besetzt. Neuer Versuch läuft …' : `Keine Verbindung (${f}). Neuer Versuch läuft …`; status(); },
-      link: (w, an) => { if (w.rolle === 'tisch') { lage.tisch = an; gesicht?.verbunden(an); if (an) { netz.daten({ t: 'stand', s: ich, zug }); letzteKarten = ''; gesendet.clear(); verschicke(); if (zeiger.gegner) sendeZeiger(); netz.daten({ t: 'pfeile', l: pfeile.mein }); netz.daten({ t: 'ton', an: !!ton }); } else { duTon = null; pfeile.gegner = []; if (gefragtSeit) { clearTimeout(partieUhr); gefragtSeit = 0; partieknopf(); } } anzeigen(); notiz(an ? 'Gegner verbunden' : 'Verbindung zum Gegner unterbrochen'); } else if (w.platz === platz) { lage.handy = an; if (an) netz.an(platz, 'kamera', { t: 'hallo', name: ich.name }); else lage.kam = false; } status(); },
+      link: (w, an) => { if (w.rolle === 'tisch') { lage.tisch = an; gesicht?.verbunden(an); if (an) { netz.daten({ t: 'stand', s: ich, zug }); letzteKarten = ''; gesendet.clear(); verschicke(); friedhofAlt = ''; sendeFriedhof(); if (zeiger.gegner) sendeZeiger(); netz.daten({ t: 'pfeile', l: pfeile.mein }); netz.daten({ t: 'ton', an: !!ton }); } else { duTon = null; pfeile.gegner = []; if (gefragtSeit) { clearTimeout(partieUhr); gefragtSeit = 0; partieknopf(); } } anzeigen(); notiz(an ? 'Gegner verbunden' : 'Verbindung zum Gegner unterbrochen'); } else if (w.platz === platz) { lage.handy = an; if (an) netz.an(platz, 'kamera', { t: 'hallo', name: ich.name }); else lage.kam = false; } status(); },
       stream: (w, art, s) => { if (art === 'gesicht') { if (w.rolle === 'tisch') gesicht?.stream(s); } else if (art === 'ton') { $('stimme').srcObject = s; $('stimme').play().catch(() => { }); } else if (w.platz === platz) { setzeEigen(s); const neuDa = !lage.kam && $('dialog').open; if (neuDa) $('dialog').close(); lage.kam = true; status(); if (neuDa) anleitung(true); } else if (!solo) setze(video.gegner, s); },
       daten: (w, d) => {
         if (w.rolle !== 'tisch' || solo) return;
@@ -897,6 +920,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
         if (d.t === 'partie') partieNachricht(d.was);
         if (d.t === 'karten' && du) nimm(pruefeKarten(d));
         if (d.t === 'foto') nimmFoto(d.id, d.u);
+        if (d.t === 'friedhof') { fremderFriedhof = Friedhof.pruefe(d.d); friedhofFenster.neu(); }
         if (d.t === 'ping' && d.weg) markiere(d.weg === 'mein' ? 'gegner' : 'eigen', null);
         else if (d.t === 'ping' && Number.isFinite(d.x) && Number.isFinite(d.y)) markiere('eigen', { x: zahl(d.x, 0, 1, 0), y: zahl(d.y, 0, 1, 0), id: Number.isInteger(d.id) ? d.id : null });
         if (d.t === 'wurf') { const w = d.art === 'w20'; zeigeWurf(du?.name || 'Gegner', w ? 'w20' : 'muenze', w ? Math.round(zahl(d.wert, 1, 20, 1)) : d.wert ? 1 : 0, false); }
