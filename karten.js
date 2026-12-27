@@ -8,13 +8,17 @@ async function frage(pfad, daten) {
   if (a.status === 429) apiFrei = Date.now() + 31000;
   return a.ok ? a.json() : null;
 }
-function liesDeckliste(text) {
-  const aus = new Map();
-  for (let z of text.split('\n')) {
+function* deckzeilen(text) {
+  for (const [i, roh] of text.split('\n').entries()) {
+    let z = roh;
     z = z.trim(); if (!z || /^(\/\/|#)/.test(z) || /^(deck|commander|kommandeur|sideboard|maybeboard|companion|about|name .*)\s*:?$/i.test(z)) continue;
     const m = z.replace(/\s*(\*[A-Z]+\*|\[[^\]]*\]|\^[^^]*\^|#.*)/g, '').match(/^(?:(\d+)\s*x?\s+)?(.+?)(?:\s+\((\w{2,6})\)(?:\s+([\w★†-]+))?)?$/); if (!m) continue;
-    aus.set(m[2].toLowerCase(), { name: m[2], set: m[3]?.toLowerCase(), nr: m[4] });
+    yield { i, anzahl: +(m[1] || 1), name: m[2], set: m[3]?.toLowerCase(), nr: m[4] };
   }
+}
+const zaehleKarten = text => { let n = 0; for (const k of deckzeilen(text)) n += k.anzahl; return n; };
+function liesDeckliste(text) {
+  const aus = new Map(); for (const { name, set, nr } of deckzeilen(text)) aus.set([name.toLowerCase(), set, nr].join('|'), { name, set, nr }); // mehrere Ausgaben derselben Karte bleiben getrennt
   return [...aus.values()].slice(0, 250);
 }
 const seiten = k => (/^(placeholder|missing)$/.test(k.image_status) ? [] : k.image_uris ? [k] : k.card_faces || []).filter(s => BILD_OK.test(s.image_uris?.normal || '')).map(s => ({ name: k.name, img: s.image_uris.normal, klein: s.image_uris.small }));
@@ -24,6 +28,11 @@ async function sucheKarte(name) {
   // Bei übersetzten Karten fehlt oft ein gutes Bild: dann die englische Fassung nehmen, die Illustration ist dieselbe
   if (k && k.lang !== 'en') k = await frage('/cards/named?exact=' + encodeURIComponent(k.name)) || k;
   return k && seiten(k).length ? k : null;
+}
+// Bilder der fünf Standardländer, falls eines auf dem Tisch liegt, das in der Liste fehlt
+async function ladeLaender() {
+  const a = await frage('/cards/collection', { identifiers: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].map(name => ({ name, set: 'm21' })) });
+  return Object.fromEntries((a?.data || []).map(k => [k.name, { name: k.name, img: seiten(k)[0].img }]));
 }
 // Mittleres Aussehen der fünf Standardländer. Einmal laden, danach aus dem Speicher.
 async function ladeSymbole() {
@@ -42,25 +51,29 @@ async function ladeVorlage(s) {
   const img = new Image(); img.crossOrigin = 'anonymous'; img.src = s.klein; await img.decode();
   return { name: s.name, img: s.img, m: merkmalAusBild(img) };
 }
+const kennung = k => k.set && k.nr ? { set: k.set, collector_number: k.nr } : /^(Plains|Island|Swamp|Mountain|Forest)$/i.test(k.name) ? { name: k.name, set: 'm21' } : { name: k.name };
 // Lädt erst eine Fassung je Karte, danach im Hintergrund weitere Illustrationen.
-async function ladeDeck(text, { neu, stand, abbruch, symbole }) {
+async function ladeDeck(text, { neu, stand, abbruch, symbole, fehlend }) {
   const liste = liesDeckliste(text), karten = [], fehlt = [];
   for (let i = 0; i < liste.length; i += 75) {
-    const teil = liste.slice(i, i + 75), a = await frage('/cards/collection', { identifiers: teil.map(k => k.set && k.nr ? { set: k.set, collector_number: k.nr } : /^(Plains|Island|Swamp|Mountain|Forest)$/i.test(k.name) ? { name: k.name, set: 'm21' } : { name: k.name }) });
-    karten.push(...(a?.data || [])); for (const f of a?.not_found || []) fehlt.push(f.name || `${f.set} ${f.collector_number}`);
+    const teil = liste.slice(i, i + 75), a = await frage('/cards/collection', { identifiers: teil.map(kennung) });
+    karten.push(...(a?.data || [])); for (const f of a?.not_found || []) fehlt.push(f.name || teil.find(k => k.set === f.set && k.nr === f.collector_number)?.name || `${f.set} ${f.collector_number}`);
   }
   const offen = []; for (const n of fehlt) { const k = await sucheKarte(n); if (k) karten.push(k); else offen.push(n); }
+  if (offen.length && !abbruch()) fehlend?.(offen);
   let n = 0; const alle = karten.flatMap(seiten), da = new Set(alle.map(s => s.klein));
   const lade = async s => { try { neu(await ladeVorlage(s)); n++; } catch { } };
   for (let i = 0; i < alle.length && !abbruch(); i += 8) { await Promise.all(alle.slice(i, i + 8).map(lade)); stand(`${Math.min(i + 8, alle.length)} von ${alle.length} Kartenbildern geladen`); }
   const grund = `${karten.length} Karten bereit${offen.length ? `. Nicht gefunden: ${offen.join(', ')}` : ''}`; stand(grund);
-  if (symbole && karten.some(k => LAND.test(k.name))) symbole(await ladeSymbole().catch(() => ({})));
+  if (symbole) symbole(await ladeSymbole().catch(() => ({})), await ladeLaender().catch(() => ({})));
   // Passende Spielsteine stehen selten in der Deckliste, Scryfall nennt sie bei den Karten
   const steine = [...new Map(karten.flatMap(k => k.all_parts || []).filter(t => t.component === 'token').map(t => [t.name + t.type_line, t.id])).values()].slice(0, 75);
+  document.dispatchEvent(new CustomEvent('decktokens', { detail: steine })); // Vorschläge für virtuelle Tokens, siehe marken.js
   if (steine.length) { const a = await frage('/cards/collection', { identifiers: steine.map(id => ({ id })) }).catch(() => null); await Promise.all((a?.data || []).flatMap(seiten).filter(s => !da.has(s.klein)).map(s => { da.add(s.klein); return lade(s); })); }
+  const gesucht = new Set();
   for (const [i, k] of karten.entries()) {
-    if (abbruch()) return karten; if (!k.oracle_id || /Basic Land/.test(k.type_line || '')) continue;
-    const a = await frage(`/cards/search?unique=art&q=${encodeURIComponent('oracleid:' + k.oracle_id)}`).catch(() => null);
+    if (abbruch()) return karten; if (!k.oracle_id || gesucht.has(k.oracle_id) || /Basic Land/.test(k.type_line || '')) continue;
+    gesucht.add(k.oracle_id); const a = await frage(`/cards/search?unique=art&q=${encodeURIComponent('oracleid:' + k.oracle_id)}`).catch(() => null);
     const mehr = (a?.data || []).slice(0, 12).flatMap(seiten).filter(s => !da.has(s.klein)); mehr.forEach(s => da.add(s.klein)); await Promise.all(mehr.map(lade));
     stand(`${grund}. Weitere Illustrationen: ${i + 1} von ${karten.length}`);
   }

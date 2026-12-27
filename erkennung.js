@@ -87,6 +87,7 @@ class Erkenner {
     this.leinwand = document.createElement('canvas'); this.bild = new Bild(this.leinwand);
     this.kopie = document.createElement('canvas'); this.ctx = this.kopie.getContext('2d', { willReadFrequently: true });
     this.vorlagen = [];                         // { name, img, m: Uint8Array }
+    this.laender = {};                          // Standardland -> { name, img }, falls es nicht in der Deckliste steht
     this.symbole = {};                          // Standardland -> mittleres Merkmal
     this.frist = 280;
     this.fort = [];                             // kürzlich verschwundene Karten, falls sie wieder auftauchen
@@ -343,15 +344,15 @@ class Erkenner {
   }
   // Standardland am großen Manasymbol erkennen, egal welche Illustration.
   bestimmeLand(q) {
-    const da = new Map(this.vorlagen.filter(v => LAND.test(v.name)).map(v => [v.name.replace('Snow-Covered ', ''), v])), namen = Object.keys(this.symbole); if (!da.size || !namen.length) return null;
+    const da = new Map(this.vorlagen.filter(v => LAND.test(v.name)).map(v => [v.name.replace('Snow-Covered ', ''), v])), namen = Object.keys(this.symbole); if (!namen.length) return null;
     const best = {}, [mx, my] = mitteVon(q);
     for (const l of [q, kopfueber(q)]) for (const a of ANTEILE) for (const [dx, dy] of [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) {
       const n = l.map(([x, y]) => [x + dx, y + dy]), e = this.merkmal(n, null, a);
       for (const k of namen) { const p = symbolGleich(e.m, this.symbole[k]); if (!best[k] || p > best[k].p) best[k] = { p, q: l, a }; }
     }
-    const [[n, b], [, z]] = Object.entries(best).sort((x, y) => y[1].p - x[1].p); const v = da.get(n);
+    const [[n, b], [, z]] = Object.entries(best).sort((x, y) => y[1].p - x[1].p); const fremd = !da.has(n), v = da.get(n) || this.laender[n]; // Standardländer erkennt die App auch, wenn sie in der Deckliste fehlen
     const blass = n === 'Plains'; // das helle Sonnensymbol gleicht einem leeren Textfeld
-    return v && b.p > (blass ? 0.82 : 0.7) && b.p - z.p > (blass ? 0.2 : 0.12) ? { v, q: b.q, p: Math.max(0.82, b.p), abstand: 0.2, sicht: 1, anteil: b.a, land: true } : null;
+    return v && b.p > (blass ? 0.82 : fremd ? 0.76 : 0.7) && b.p - z.p > (blass ? 0.2 : fremd ? 0.18 : 0.12) ? { v, q: b.q, p: Math.max(0.82, b.p), abstand: 0.2, sicht: 1, anteil: b.a, land: true } : null;
   }
   // Teilweise verdeckte Karten müssen deutlicher passen als frei liegende.
   sicher(t) { return !!t && (t.sicht < 0.9 ? t.p > 0.68 && t.abstand > 0.2 : t.p > 0.63 && t.abstand > 0.17 || t.p > 0.8 && t.abstand > 0.1); }
@@ -419,7 +420,7 @@ class Erkenner {
         else { const d = this.gedreht(s, p, bleibt); if (d) { this.setze(s, d); s.fehlt = 0; s.frei = true; this.raeume(offen, s.q, 3); bleibt.push(s); continue; } }
       }
       if (l.anteil >= 0.72) { s.fehlt = 0; for (let i = 0; i < ZELLEN; i++) if (!l.zellen || l.zellen[i]) for (let c = i * 3; c < i * 3 + 3; c++) s.m[c] = l.m[c]; this.raeume(offen, s.q, 3); s.frei = true; bleibt.push(s); }
-      else if (l.anteil >= 0.22 && s.name && l.sicht > 0.6) { s.fehlt = 0; this.raeume(offen, s.q, 2, l.zellen); s.frei = false; bleibt.push(s); }
+      else if (l.anteil >= 0.22 && s.name && l.sicht > 0.3) { s.fehlt = 0; this.raeume(offen, s.q, 2, l.zellen); s.frei = false; bleibt.push(s); }
       else weg.push(s);
     }
     for (const s of bleibt) if (s.umriss) this.raeume(offen, s.umriss, 4);
@@ -481,8 +482,8 @@ class Erkenner {
     const liste = spuren.slice().sort((a, b) => b.ebene - a.ebene), aus = new Set();
     const allein = (a, b) => { const T = homographie(EINHEIT, a.q), B = homographie(b.q, EINHEIT), w = this.w, mm = 2 / this.f; let n = 0, voll = 0; for (let v = 0.02; v < 1; v += 0.02) for (let u = 0.02; u < 1; u += 0.03) { const [x, y] = abbilden(T, u, v), [r, s] = abbilden(B, x, y); if (r > 0 && r < 1 && s > 0 && s < 1) continue; const X = (x / mm) | 0, Y = (y / mm) | 0; if (X < 0 || Y < 0 || X >= w || Y >= this.h) continue; n++; voll += m[Y * w + X]; } return n ? voll / n : 0; };
     for (const a of liste) for (const b of liste) {
-      if (a === b || aus.has(a) || aus.has(b) || a.ebene < b.ebene) continue; const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > 22 || Math.abs(Math.sin(a.w - b.w)) > 0.5 && d >= 8) continue;
-      let weg = b; if (d >= 8) { const fa = allein(a, b), fb = allein(b, a); if (Math.min(fa, fb) > 0.7) continue; weg = fa < fb ? a : b; }
+      if (a === b || aus.has(a) || aus.has(b) || a.ebene < b.ebene) continue; const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > 15 || Math.abs(Math.sin(a.w - b.w)) > 0.5 && d >= 8) continue;
+      let weg = b; if (d >= 8) { const fa = allein(a, b), fb = allein(b, a); if (Math.min(fa, fb) > 0.55) continue; weg = fa < fb ? a : b; }
       const bleibt = weg === a ? b : a; aus.add(weg);
       if (weg.name && weg.name === bleibt.name && weg.id < bleibt.id) Object.assign(bleibt, { id: weg.id, basis: weg.basis, getappt: weg.getappt }); // dieselbe Karte behält ihre Kennung
     }
