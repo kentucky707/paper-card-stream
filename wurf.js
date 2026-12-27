@@ -41,14 +41,14 @@ const Wurf = (() => {
   }
 
   // Zeigt einen Wurf auf dem Brett. Eigene kommen von unten, die des Gegenübers von oben. „gelandet“ wird genau einmal aufgerufen.
-  function zeige(brett, { art, wert, eigen, text, gelandet }) {
+  function zeige(brett, { art, wert, eigen, text, gelandet, wer = 0, ort }) { // ort: Mitte in Prozent, sonst oben oder unten
     const W = brett.clientWidth, H = brett.clientHeight, r = Math.min(68, Math.max(38, Math.min(W, H) * 0.12)), klasse = eigen ? 'eigen' : 'gegner';
-    brett.querySelector(`:scope>.wurf.${klasse}`)?.remove(); // ein neuer Wurf ersetzt den vorigen derselben Seite
+    brett.querySelector(`:scope>.wurf.von${wer}`)?.remove(); // ein neuer Wurf ersetzt den vorigen derselben Seite
     const w = art === 'w20', ruhig = matchMedia('(prefers-reduced-motion:reduce)').matches, seite = eigen ? 1 : -1;
-    const dreher = teil('dreher', w ? w20(wert, r) : muenze(wert, r)), sprung = teil('sprung', dreher), schatten = teil('wurfschatten'), lauf = teil('lauf', schatten, sprung), schild = teil('wurftext'), b = teil(`wurf ${klasse}`, lauf, schild);
+    const dreher = teil('dreher', w ? w20(wert, r) : muenze(wert, r)), sprung = teil('sprung', dreher), schatten = teil('wurfschatten'), lauf = teil('lauf', schatten, sprung), schild = teil('wurftext'), b = teil(`wurf ${klasse} von${wer}`, lauf, schild);
     lauf.ariaHidden = 'true'; schild.setAttribute('role', 'status');
     Object.assign(schatten.style, { width: 2 * r + 'px', height: 2 * r + 'px', margin: -r + 'px' }); schild.style.top = r * 1.25 + 'px';
-    b.style.top = `${eigen ? 66 : 30}%`; brett.append(b);
+    b.style.top = `${ort ? ort[1] : eigen ? 66 : 30}%`; if (ort) b.style.left = ort[0] + '%'; brett.append(b);
     const landen = () => { schild.textContent = text; schild.classList.add('da'); gelandet(); };
     if (ruhig) landen(); else {
       const zeit = { duration: ROLLEN, fill: 'backwards' }, rollen = { ...zeit, easing: 'cubic-bezier(.16,.62,.36,1)' };
