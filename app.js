@@ -596,7 +596,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   const SCHRITTE = [
     { name: 'Kamera verbinden', fertig: () => lage.kam, text: () => lage.handy ? 'Dein Handy ist verbunden. Tippe dort auf „Kamera starten“.' : 'Dein Handy filmt den Tisch, hier siehst du das Bild.', tun: ['Kamera verbinden', () => $('dialog').showModal()] },
     { name: 'Leeren Tisch zeigen', ort: 'ecken', fertig: () => er.bereit, text: () => 'Räum den Tisch leer, auch Hände und Würfel. Liegt mehr im Bild als dein Spielfeld, zieh den gelben Rahmen passend.', tun: ['Tisch ist leer, merken', leerMerken] },
-    { name: 'Feld neu ausrichten', ort: 'karten', fertig: () => er.gestoert < 9, text: () => 'Das Bild passt nicht mehr, vermutlich hat sich die Kamera bewegt. Lass die Karten liegen.', tun: ['Kamera verrutscht', neuAusrichten] },
+    { name: 'Feld neu ausrichten', zwischendurch: true, ort: 'karten', fertig: () => er.gestoert < 9, text: () => 'Das Bild passt nicht mehr, vermutlich hat sich die Kamera bewegt. Lass die Karten liegen.', tun: ['Kamera verrutscht', neuAusrichten] },
     { name: 'Erste Karte hinlegen', ort: 'karten', fertig: () => ich.matte || ich.gemessen, text: () => 'Leg eine einzelne Karte hin und nimm die Hand weg. Kartengröße und Zonen stellen sich danach von selbst ein.' },
     ...(EINGEBETTET ? [] : [{ name: 'Deck wählen', ort: 'karten', fertig: () => deckDa() || erledigt.deck, text: () => 'Danach erkennt die App deine Karten von selbst. Du musst sie nicht einzeln auflegen oder zuordnen.', tun: ['Deck wählen', () => zeigeDeck()], ohne: haken('deck') }]),
     ...(solo || platz === 2 ? [] : [{ name: 'Mitspieler einladen', fertig: () => lage.tisch, text: () => 'Dein Tisch ist bereit. Schick deinem Mitspieler den Link.', tun: ['Mitspieler einladen', () => $('einladedialog').showModal()] }])];
@@ -610,7 +610,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     if (s.tun) k.push(Object.assign(knopf(s.tun[0], null, () => { if (s.ort && (S.sicht !== 'eigen' || S.eigen !== s.ort)) zeige(s.ort); s.tun[1](); }), { className: 'haupt' })); // erst zeigen, dann ausführen
     else k.push(knopf('Zeigen', null, () => zeige(s.ort)));
     if (s.ohne) k.push(knopf('Überspringen', null, s.ohne));
-    A.replaceChildren(el('div', {}, el('b', { textContent: `Schritt ${nr + 1} von ${SCHRITTE.length}: ${s.name}` }), el('span', { textContent: s.text() })), ...k, zu);
+    A.replaceChildren(el('div', {}, el('b', { textContent: s.zwischendurch ? s.name : `Schritt ${SCHRITTE.slice(0, nr + 1).filter(x => !x.zwischendurch).length} von ${SCHRITTE.filter(x => !x.zwischendurch).length}: ${s.name}` }), el('span', { textContent: s.text() })), ...k, zu);
   }
   $('hilfe').onclick = () => { hilfeAn = !hilfeAn; anleitung(hilfeAn); };
 

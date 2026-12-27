@@ -377,6 +377,7 @@ class Erkenner {
       weiter = false; const { dx, dy } = b; for (const [i, j] of [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]]) { const p = symbolGleich(this.merkmal(b.q.map(([x, y]) => [x + dx + i, y + dy + j]), null, b.a).m, this.symbole[k]); if (p > b.p + 0.003) { Object.assign(b, { p, dx: dx + i, dy: dy + j }); weiter = true; } }
     }
     const [[n, b], [, z]] = rang();
+    const fremd = !da.has(n), v = da.get(n) || this.laender[n]; // Standardländer erkennt die App auch, wenn sie in der Deckliste fehlen
     const blass = n === 'Plains'; // das helle Sonnensymbol gleicht einem leeren Textfeld
     const klar = b.p > (blass ? 0.82 : fremd ? 0.76 : 0.7) && b.p - z.p > (blass ? 0.2 : fremd ? 0.18 : 0.12);
     // Totenkopf und Baum sind sich ähnlich: passt ein Symbol fast vollkommen, genügt ein kleinerer Vorsprung
