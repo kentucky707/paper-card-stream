@@ -110,7 +110,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   ich.modus = startmodus; delete ich.deck; // die Deckwahl geht den Mitspieler nichts an
   ich.name = name || ich.name;
   let du = null, zug = alt?.zug || { platz: 1, nr: 1 }, netz = null, probetische = [];
-  if (solo) { du = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'partie', 'ton', 'gesicht', 'geraete', 'einladen']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
+  if (solo) { du = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'partie', 'ton', 'gesicht', 'gesten', 'geraete', 'einladen']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
   const video = {}; for (const w of ['gegner', 'eigen']) video[w] = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
   const S = { sicht: 'gegner', art: 'digital', geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null, meins: lies('meinsicht', true) };
 
@@ -648,21 +648,31 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     $('werdran').textContent = !du ? '' : zug.start ? (amZug() ? 'Du beginnst' : `${gegnername()} beginnt`) : amZug() ? 'Du bist am Zug' : `${gegnername()} ist am Zug`;
     $('flaeche').classList.toggle('ichdran', amZug());
     $('zug').textContent = amZug() ? 'Zug beenden' : `${gegnername()} ist am Zug`; $('zug').disabled = !amZug();
-    $('beginnt').hidden = solo || !du || !zug.start; $('beginnt').textContent = amZug() ? `Lieber ${gegnername()} beginnen lassen` : 'Lieber selbst beginnen';
+    zurueckKnopf(); $('beginnt').hidden = solo || !du || !zug.start; $('beginnt').textContent = amZug() ? `Lieber ${gegnername()} beginnen lassen` : 'Lieber selbst beginnen';
     if (!probe) document.title = du && lage.tisch && amZug() ? '● Du bist am Zug' : 'Papiertisch';
   }
   // Kurze Ansage quer über dem Tisch
   let ansageUhr; function sage(t, eigen) { const a = $('ansage'); clearTimeout(ansageUhr); a.className = ''; void a.offsetWidth; a.textContent = t; a.className = `da${eigen ? ' eigen' : ''}`; ansageUhr = setTimeout(() => { a.className = ''; }, 2000); }
   // Zug: platz ist dran, nr zählt jede Änderung, start gilt bis zum ersten Zugende, erster hat die Partie begonnen
-  const pruefeZug = z => z && [1, 2].includes(z.platz) && Number.isInteger(z.nr) ? { platz: z.platz, nr: z.nr, start: !!z.start, erster: z.erster === 2 ? 2 : 1 } : null;
+  const pruefeZug = z => z && [1, 2].includes(z.platz) && Number.isInteger(z.nr) ? { platz: z.platz, nr: z.nr, start: !!z.start, erster: z.erster === 2 ? 2 : 1, zurueck: z.zurueck === true } : null;
   zug = { ...zug, start: zug.start ?? zug.nr === 1, erster: zug.erster || 1 };
+  let weggelegt = []; // eigene Pfeile vom Zug davor, falls das Zugende zurückgenommen wird
   function setzeZug(neu) {
     const anders = neu.platz !== zug.platz || neu.start !== zug.start; zug = neu; if (!anders) return;
-    pfeile.mein = []; pfeile.gegner = []; if (S.sicht === 'gegner') werkzeug(); // die Pfeile galten für den letzten Zug
-    const t = neu.start ? (amZug() ? 'Du beginnst' : `${gegnername()} beginnt`) : amZug() ? 'Du bist am Zug' : `${gegnername()} ist am Zug`; sage(t, amZug()); notiz(t);
+    const vorher = weggelegt; weggelegt = pfeile.mein; pfeile.mein = neu.zurueck ? vorher : []; pfeile.gegner = []; if (neu.zurueck) setTimeout(sendePfeile); if (S.sicht === 'gegner') werkzeug(); // die Pfeile galten für den letzten Zug
+    const t = neu.zurueck ? (amZug() ? 'Zugende zurückgenommen, du bist am Zug' : `${gegnername()} nimmt das Zugende zurück`) : neu.start ? (amZug() ? 'Du beginnst' : `${gegnername()} beginnt`) : amZug() ? 'Du bist am Zug' : `${gegnername()} ist am Zug`; sage(t, amZug()); notiz(t);
   }
   const reicheZug = neu => { setzeZug({ ...neu, nr: zug.nr + 1 }); melde(); anzeigen(); };
-  $('zug').onclick = () => { reicheZug({ platz: 3 - platz, start: false, erster: zug.erster }); if (probe) setTimeout(() => { reicheZug({ platz, start: false, erster: zug.erster }); }, 3000); };
+  // Das eigene Zugende lässt sich kurz zurücknehmen, solange sich am Zug nichts weiter geändert hat
+  let davor = null, davorUhr;
+  const zurueckKnopf = () => { $('zugzurueck').hidden = !davor || davor.nr !== zug.nr; };
+  function beendeZug() {
+    if (!amZug()) return; const alt = zug;
+    reicheZug({ platz: 3 - platz, start: false, erster: zug.erster }); if (probe) return setTimeout(() => { reicheZug({ platz, start: false, erster: zug.erster }); }, 3000);
+    davor = { platz: alt.platz, start: alt.start, erster: alt.erster, nr: zug.nr }; clearTimeout(davorUhr); davorUhr = setTimeout(() => { davor = null; zurueckKnopf(); }, 15000); zurueckKnopf();
+  }
+  $('zug').onclick = beendeZug;
+  $('zugzurueck').onclick = () => { if (davor?.nr === zug.nr) { const { nr, ...z } = davor; gesten?.sperre(); reicheZug({ ...z, zurueck: true }); } davor = null; zurueckKnopf(); };
   $('beginnt').onclick = () => reicheZug({ platz: 3 - zug.platz, start: true, erster: 3 - zug.platz });
 
   /* Nächste Partie: einer fragt, der andere stimmt zu, dann setzen beide zurück */
@@ -776,6 +786,8 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   }, 1000);
   const gesicht = probe || solo ? null : Gesicht.baue({ lies, merke, notiz, fehler: kameraFehler, name: () => du?.name, melde: d => { if (d.an) hoerMerken({ gesicht: true }); netz?.daten(d); },
     sende: s => netz?.sende('gesicht', s, w => w.rolle === 'tisch'), stoppe: () => netz?.stoppe('gesicht'), pause: ja => netz?.pause('gesicht', ja) });
+  const gesten = gesicht && Gesten.baue({ lies, merke, notiz, video: () => gesicht.video, bereit: gesicht.laeuft, dran: amZug, beende: beendeZug });
+  if (gesten) new MutationObserver(gesten.stand).observe($('gesicht'), { attributes: true, attributeFilter: ['aria-pressed'] });
   $('gesicht').addEventListener('click', () => { if (gesichtAn()) hoerMerken({ gesicht: false }); }, true); // vor dem Ausschalten
   const status = () => {
     gesicht?.male();
@@ -818,7 +830,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     ich.ecken = [[0.12, 0.1], [0.9, 0.12], [0.96, 0.93], [0.05, 0.9]];
     const warte = async v => { while (v.readyState < 2) await new Promise(r => setTimeout(r, 50)); };
     await warte(video.eigen); await warte(video.gegner); er.merkeLeer(video.eigen, ich.ecken, ich.mass); erGegner.merkeLeer(video.gegner, du.ecken, du.mass); probetische.forEach(p => p.male());
-    $('einladen').textContent = 'Beenden'; $('ton').hidden = $('gesicht').hidden = $('geraete').hidden = $('koppeln').hidden = $('hilfe').hidden = true;
+    $('einladen').textContent = 'Beenden'; $('ton').hidden = $('gesicht').hidden = $('gesten').hidden = $('geraete').hidden = $('koppeln').hidden = $('hilfe').hidden = true;
   }
   $('einladen').onclick = () => { if (!probe) return $('einladedialog').showModal(); probetische.forEach(p => p.stopp()); location.reload(); };
   $('koppeln').onclick = () => $('dialog').showModal(); $('einladzu').onclick = () => $('einladedialog').close();

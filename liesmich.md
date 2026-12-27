@@ -33,6 +33,10 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 
 **Videochat:** Der letzte Schritt der Einrichtung schaltet Mikrofon und Webcam ein, in der Seitenleiste lassen sie sich einzeln umschalten. Ohne deinen Klick bleibt beides aus. Lädst du die Seite im selben Spiel neu, gilt deine letzte Wahl weiter. Gefilmt wird mit der Webcam des Spielgeräts, das Handy filmt weiter den Tisch. Das Bild sitzt in der Seitenleiste und verdeckt keine Karten. Du kannst es frei verschieben, an der Ecke vergrößern, wieder an den Rand setzen oder ausblenden. Ausgeblendet wird es auch nicht übertragen. Es ist auf 480 × 360 Bildpunkte, 15 Bilder und 200 kbit pro Sekunde begrenzt, damit das Tischbild Vorrang behält. Unter „Webcam und Mikrofon wählen“ legst du fest, welche Geräte benutzt werden. Die App merkt sich die Wahl und wechselt nie von selbst auf ein anderes Gerät. Fehlt die gewählte Webcam, wartet sie darauf und meldet das.
 
+**Fingergesten:** „Fingergesten einschalten“ in der Seitenleiste, dazu muss die Webcam laufen. Zeigefinger und Daumen zum Ring schließen, die anderen Finger strecken und etwa zwei Sekunden in die Webcam halten beendet deinen Zug. Auf dem Tisch füllt sich dabei ein Ring, wer die Hand vorher senkt, bricht ab. Gesucht wird nur im eigenen Zug. Die Bilder werden dafür nur in deinem Browser ausgewertet. Beim ersten Einschalten lädt die App rund 19 MB, danach liegen sie im Speicher des Browsers. Die Tischkamera wird nicht benutzt, weil sich dort Daumen und Zeigefinger bei jedem Griff nach einer Karte berühren.
+
+**Zugende zurücknehmen:** Der Knopf steht nach jedem eigenen Zugende 15 Sekunden in der Seitenleiste, solange das Gegenüber den Zug nicht schon weitergegeben hat. Eigene Pfeile kommen dabei wieder.
+
 **Würfeln und Münze werfen:** Das Ergebnis wird beim Werfenden gezogen und übertragen. Beide sehen denselben Wurf etwa drei Sekunden auf dem Spielfeld, danach steht er im Verlauf. Eigene Würfe kommen von unten, die des Gegenübers von oben.
 
 **Ausgeblendete Zonen** werden beim Gegenüber nicht angezeigt und nicht als erkannte Karten übertragen. Im Videobild sind sie technisch enthalten.
@@ -51,6 +55,8 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 | `netz.js` | Räume und Verbindungen |
 | `gesicht.js`, `gesicht.css` | Videochat |
 | `geraete.js` | Webcam und Mikrofon auswählen und merken |
+| `gesten.js`, `gesten.css` | Fingergesten: Ring erkennen, Haltezeit, Anzeige |
+| `gesten-worker.js` | Sucht Hände im Webcam-Bild (läuft als Worker) |
 | `matte.js` | Matte mit Eckmarkern als SVG |
 | `probe.js` | Probetisch mit simulierter Kamera |
 | `app.js` | Oberfläche |
@@ -60,4 +66,4 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 | `gift.svg` | Eigenes Zeichen für den Giftzähler, nicht das von Wizards |
 | `nachschlag.js` | Magic-Regeln zum Nachschlagen, ohne Einfluss auf das Spiel |
 
-Fremde Bibliotheken in `vendor/`: PeerJS, js-aruco2, qrcode-generator (alle MIT). Kartendaten und -bilder: Scryfall. Inoffizielles Fanprojekt, nicht von Wizards of the Coast.
+Fremde Bibliotheken in `vendor/`: PeerJS, js-aruco2, qrcode-generator (alle MIT) und in `vendor/hand/` MediaPipe Tasks Vision 0.10.35 mit dem Modell Hand Landmarker (beide Apache 2.0). Nicht ungeprüft aktualisieren: Ab 1.0 schickt die Bibliothek Nutzungsdaten an Google. Kartendaten und -bilder: Scryfall. Inoffizielles Fanprojekt, nicht von Wizards of the Coast.
