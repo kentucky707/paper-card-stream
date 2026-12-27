@@ -450,14 +450,14 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   /* Werkzeugleiste */
   const knopf = (t, an, f) => { const k = el('button', { type: 'button', textContent: t, onclick: f }); if (an !== null) k.setAttribute('aria-pressed', an); return k; };
   const zonenEigen = () => { erledigt[zk('eigen')] = true; merke('erledigt', erledigt); }; // ab jetzt ordnet die App nichts mehr um
-  const vorschauknopf = () => Object.assign(knopf('Karten vergrößern', S.vorschau, () => { S.vorschau = !S.vorschau; merke('vorschau', S.vorschau); werkzeug(); }), { title: 'Zeigt die Karte unter der Maus groß, nur für dich. Gedrückt halten zeigt sie euch beiden, das geht immer.' });
+  const vorschauknopf = () => Object.assign(knopf('Vergrößern', S.vorschau, () => { S.vorschau = !S.vorschau; merke('vorschau', S.vorschau); werkzeug(); }), { title: 'Zeigt die Karte unter der Maus groß, nur für dich. Gedrückt halten zeigt sie euch beiden, das geht immer.' });
   function werkzeug() {
     let hinweis;
     const W = $('werkzeug'), neu = f => () => { f(); planStand = ''; werkzeug(); };
     brett.className = S.sicht === 'gegner' ? S.geste : ''; $('flaeche').classList.toggle('zieht', tischsicht() && S.geste === 'pfeil');
     if (S.sicht === 'gegner') {
       const r = el('input', { type: 'range', min: 0.7, max: 2, step: 0.05, value: S.hell, oninput: e => S.hell = +e.target.value });
-      W.replaceChildren(knopf('Digitales Spielbrett', S.art === 'digital', neu(() => { S.art = 'digital'; })), knopf('Live nach Zonen', S.art === 'zonen', neu(() => { S.art = 'zonen'; })), knopf('Live ganzes Feld', S.art === 'matte', neu(() => S.art = 'matte')), el('span', { className: 'abstand' }),
+      W.replaceChildren(knopf('Digital', S.art === 'digital', neu(() => { S.art = 'digital'; })), knopf('Live nach Zonen', S.art === 'zonen', neu(() => { S.art = 'zonen'; })), knopf('Live ganzes Feld', S.art === 'matte', neu(() => S.art = 'matte')), el('span', { className: 'abstand' }),
         Object.assign(knopf('Zeigen', S.geste === 'zeigen', neu(() => { S.geste = 'zeigen'; S.lupe = null; $('lupe').hidden = true; })), { title: 'Karte antippen markiert sie bei euch beiden. Noch einmal oder auf eine freie Fläche tippen nimmt die Markierung weg.' }), ...(solo ? [] : [Object.assign(knopf('Pfeil ziehen', S.geste === 'pfeil', neu(() => { S.geste = 'pfeil'; })), { title: 'Von einer Karte zu einer anderen oder zu einem Namen ziehen. Mit der Maus geht das jederzeit, auch ohne diesen Knopf. Einen Pfeil antippen entfernt ihn.' })]), knopf('Lupe', S.geste === 'lupe', neu(() => S.geste = 'lupe')), vorschauknopf(), ...(solo ? [] : [Object.assign(knopf('Pfeile löschen', null, () => { pfeile.mein = []; sendePfeile(); }), { disabled: !pfeile.mein.length, title: 'Nimmt alle deine Pfeile weg' })]), el('span', { className: 'abstand' }),
         ...(solo ? [] : [knopf('Eigenes Feld', S.meins, neu(() => { S.meins = !S.meins; merke('meinsicht', S.meins); }))]), ...(gemeinsam() && !S.dreh ? [] : [knopf('Drehen', S.dreh, neu(() => S.dreh = !S.dreh))]),
         ...(S.art === 'digital' ? [] : [knopf('Schärfen', S.scharf, neu(() => S.scharf = !S.scharf)), el('label', {}, 'Helligkeit', r)])); // wirkt nur auf das Livebild
@@ -877,7 +877,7 @@ function zeigeDeckwahl(id) {
 }
 const schlageVor = () => { deckFest = false; zeigeDeckwahl(Decks.vorschlag(startModus())?.id); };
 if (typeof altesSpiel?.deck === 'string') { deckFest = true; zeigeDeckwahl(altesSpiel.deck); } else schlageVor();
-$('deckteil').hidden = EINGEBETTET;
+$('deckteil').hidden = EINGEBETTET; addEventListener('decksneu', () => { if ($('start').hidden) return; if (deckFest) zeigeDeckwahl($('deckauswahl').value); else schlageVor(); });
 $('deckauswahl').onchange = () => { deckFest = true; };
 $('neuteil').addEventListener('change', () => { if (!(deckFest && Decks.hole($('deckauswahl').value)?.modus === gewaehlt())) schlageVor(); });
 $('meinedecks').onclick = () => Decks.oeffne({ quellen: { kamera: scankamera, koppeln: scankopplung }, modus: () => startModus() || gewaehlt(), aktiv: () => $('deckauswahl').value, waehle: d => { deckFest = true; zeigeDeckwahl(d.id); }, geaendert: () => zeigeDeckwahl($('deckauswahl').value) });
