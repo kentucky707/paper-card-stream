@@ -87,6 +87,7 @@ const pruefeModus = m => typeof m === 'string' && Object.hasOwn(MODI, m) ? m : n
 const ZAEHLER = [['gift', 'Gift'], ['kommandeur', 'Kommandeur']];
 const GANZES_BILD = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const gedreht = (p, r) => p.map((_, i) => p[(i - r + 8) % 4]); // Eckenfolge nach r Vierteldrehungen im Uhrzeigersinn
+const NAMENSZEILE = 17; // Höhe der Zonennamen auf dem gemeinsamen Tisch, siehe tisch.css
 const TISCH = { b: 680, h: 382 }; // Annahme ohne Matte, bis eine Karte gemessen wurde
 function pruefeSpieler(s) { // Daten vom Gegenüber nie ungeprüft übernehmen
   if (!s || typeof s !== 'object') return null;
@@ -110,9 +111,9 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   ich.modus = startmodus; delete ich.deck; // die Deckwahl geht den Mitspieler nichts an
   ich.name = name || ich.name;
   let du = null, zug = alt?.zug || { platz: 1, nr: 1 }, netz = null, probetische = [];
-  if (solo) { du = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'partie', 'ton', 'gesicht', 'gesten', 'geraete', 'einladen']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
+  if (solo) { du = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'partie', 'ton', 'gesicht', 'gesten', 'geraete', 'einladen', 'sprechen', 'partieteil']) $(id).hidden = true; $('reiter').querySelector('span').textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
   const video = {}; for (const w of ['gegner', 'eigen']) video[w] = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
-  const S = { sicht: 'gegner', art: 'digital', geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null, meins: lies('meinsicht', true), vorschau: lies('vorschau', true) };
+  const S = { sicht: 'gegner', art: 'digital', geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null, meins: lies('meinsicht', true), decks: false, mehr: false, vorschau: lies('vorschau', true) };
 
   const sichern = () => { merke(zk('zonen'), ich.zonen); merke('ecken', ich.ecken); for (const k of ['matte', 'mass', 'gemessen', 'dreh', 'hoch']) merke(k, ich[k]); if (!probe) merke(`spiel-${code}-${platz}`, { ...ich, zug, deck: deck?.id || '' }); };
   const melde = () => { netz?.daten({ t: 'stand', s: ich, zug }); sichern(); };
@@ -204,11 +205,11 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       return;
     }
     if (S.sicht === 'gegner' && S.art !== 'matte') {
-      const eng = gemeinsam(), digital = S.art === 'digital'; // eng: Zonennamen liegen in der Kachel, die Reihen stehen gespiegelt
-      teile = alsTeile(eng ? kacheln(sichtZonen(p), W, H, p.mass, 6, 0).map(k => ({ ...k, y: H - k.y - k.h })) : kacheln(sichtZonen(p), W, H, p.mass));
-      for (const t of teile) R.append(lage(el('div', { className: eng ? 'zone innen' : 'zone' }, ...(eng && digital ? [] : [el('b', { textContent: t.z.name })])), ...t.d));
+      const eng = gemeinsam(), digital = S.art === 'digital'; // eng: kleinere Zonennamen, die Reihen stehen gespiegelt
+      teile = alsTeile(eng ? kacheln(sichtZonen(p), W, H, p.mass, 6, NAMENSZEILE).map(k => ({ ...k, y: H - k.y - k.h + NAMENSZEILE })) : kacheln(sichtZonen(p), W, H, p.mass));
+      for (const t of teile) R.append(lage(el('div', { className: eng ? 'zone knapp' : 'zone' }, ...(eng && digital ? [] : [zonenname(t, teile)])), ...t.d));
       if (S.art === 'digital') {
-        for (const t of teile) $('unten').append(lage(el('div', {}, ...(eng ? [el('b', { textContent: t.z.name })] : [])), ...t.d)); zeigeDigital(p.karten || []);
+        for (const t of teile) $('unten').append(lage(el('div', {}, ...(eng ? [zonenname(t, teile)] : [])), ...t.d)); zeigeDigital(p.karten || []);
         for (const q of reste()) $('unten').append(lage(el('span', { textContent: 'Weitere Karten, siehe „Live nach Zonen“' }), ...q));
         if (!(p.karten || []).length) $('leer').textContent = p.einr === 0 ? `Digitales Spielbrett. ${solo ? 'Merke zuerst unter „Mein Feld“ das leere Feld' : `${p.name} richtet die Kartenerkennung noch ein`}.` : p.einr === 1 ? `Digitales Spielbrett. ${solo ? 'Lade unter „Mein Feld“ deine Deckliste' : `${p.name} hat noch keine Deckliste geladen`}.` : 'Digitales Spielbrett. Karten erscheinen hier, sobald sie auf dem Tisch liegen.';
       }
@@ -263,6 +264,8 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     }
   }
   // Digitales Feld: erkannte Karten als Scryfall-Bild, nicht erkannte als eigenes Foto. Das Livebild erscheint hier nie.
+  // Name über der Zone. In der linken Stapelspalte läuft er nach links ins Freie, damit er auch über schmalen Stapeln ganz zu lesen ist.
+  const zonenname = (t, alle) => el('b', { textContent: t.z.name, className: t.z.art === 'feld' ? '' : alle.every(a => a.z.art === 'feld' || a.d[0] >= t.d[0] - 1) ? 'links' : 'schmal' });
   const alsTeile = l => l.map(k => ({ r: [k.z.x, k.z.y, k.z.w, k.z.h], d: [k.x, k.y, k.w, k.h], z: k.z }));
   const meinFeld = $('meinfeld'), meineFotos = new Map(); let meineKarten = [], meineTeile = [], meinStand = 0, meinPlan = '';
   // Die beiden Felder des gemeinsamen Tischs
@@ -276,8 +279,8 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   function planeMein() {
     const an = gemeinsam(); $('flaeche').classList.toggle('gemeinsam', an); meinFeld.hidden = !an; $('mittellinie').hidden = !tischsicht(); if (!an) return;
     const W = meinFeld.clientWidth, H = meinFeld.clientHeight, stand = JSON.stringify([W, H, ich.zonen, ich.mass, meinStand, ich.einr]); if (stand === meinPlan) return; meinPlan = stand;
-    meineTeile = alsTeile(kacheln(sichtZonen({ ...ich, karten: meineKarten }, FELD.mein.merker), W, H, ich.mass, 6, 0));
-    const unten = meinFeld.querySelector('.unten'); unten.replaceChildren(...meineTeile.map(t => { const e = el('div', {}, el('b', { textContent: t.z.name })); Object.assign(e.style, { left: t.d[0] + 'px', top: t.d[1] + 'px', width: t.d[2] + 'px', height: t.d[3] + 'px' }); return e; }));
+    meineTeile = alsTeile(kacheln(sichtZonen({ ...ich, karten: meineKarten }, FELD.mein.merker), W, H, ich.mass, 6, NAMENSZEILE));
+    const unten = meinFeld.querySelector('.unten'); unten.replaceChildren(...meineTeile.map(t => { const e = el('div', {}, zonenname(t, meineTeile)); Object.assign(e.style, { left: t.d[0] + 'px', top: t.d[1] + 'px', width: t.d[2] + 'px', height: t.d[3] + 'px' }); return e; }));
     meinFeld.querySelector('p').textContent = meineKarten.length ? '' : er.bereit ? 'Dein Feld. Karten erscheinen hier, sobald sie auf dem Tisch liegen.' : 'Dein Feld erscheint hier, sobald es eingerichtet ist.';
     maleKarten(FELD.mein, meineKarten);
   }
@@ -450,17 +453,26 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   /* Werkzeugleiste */
   const knopf = (t, an, f) => { const k = el('button', { type: 'button', textContent: t, onclick: f }); if (an !== null) k.setAttribute('aria-pressed', an); return k; };
   const zonenEigen = () => { erledigt[zk('eigen')] = true; merke('erledigt', erledigt); }; // ab jetzt ordnet die App nichts mehr um
-  const vorschauknopf = () => Object.assign(knopf('Vergrößern', S.vorschau, () => { S.vorschau = !S.vorschau; merke('vorschau', S.vorschau); werkzeug(); }), { title: 'Zeigt die Karte unter der Maus groß, nur für dich. Gedrückt halten zeigt sie euch beiden, das geht immer.' });
+  const VERGROESSERN = 'Zeigt die Karte unter der Maus groß, nur für dich. Gedrückt halten zeigt sie euch beiden, das geht immer.';
+  const vorschauknopf = () => Object.assign(knopf('Vergrößern', S.vorschau, () => { S.vorschau = !S.vorschau; merke('vorschau', S.vorschau); werkzeug(); }), { title: VERGROESSERN });
+  addEventListener('pointerdown', e => { const m = $('werkzeug').querySelector('.mehr[open]'); if (m && !m.contains(e.target)) m.open = false; });
   function werkzeug() {
     let hinweis;
     const W = $('werkzeug'), neu = f => () => { f(); planStand = ''; werkzeug(); };
     brett.className = S.sicht === 'gegner' ? S.geste : ''; $('flaeche').classList.toggle('zieht', tischsicht() && S.geste === 'pfeil');
     if (S.sicht === 'gegner') {
       const r = el('input', { type: 'range', min: 0.7, max: 2, step: 0.05, value: S.hell, oninput: e => S.hell = +e.target.value });
-      W.replaceChildren(knopf('Digital', S.art === 'digital', neu(() => { S.art = 'digital'; })), knopf('Live nach Zonen', S.art === 'zonen', neu(() => { S.art = 'zonen'; })), knopf('Live ganzes Feld', S.art === 'matte', neu(() => S.art = 'matte')), el('span', { className: 'abstand' }),
-        Object.assign(knopf('Zeigen', S.geste === 'zeigen', neu(() => { S.geste = 'zeigen'; S.lupe = null; $('lupe').hidden = true; })), { title: 'Karte antippen markiert sie bei euch beiden. Noch einmal oder auf eine freie Fläche tippen nimmt die Markierung weg.' }), ...(solo ? [] : [Object.assign(knopf('Pfeil ziehen', S.geste === 'pfeil', neu(() => { S.geste = 'pfeil'; })), { title: 'Von einer Karte zu einer anderen oder zu einem Namen ziehen. Mit der Maus geht das jederzeit, auch ohne diesen Knopf. Einen Pfeil antippen entfernt ihn.' })]), knopf('Lupe', S.geste === 'lupe', neu(() => S.geste = 'lupe')), vorschauknopf(), ...(solo ? [] : [Object.assign(knopf('Pfeile löschen', null, () => { pfeile.mein = []; sendePfeile(); }), { disabled: !pfeile.mein.length, title: 'Nimmt alle deine Pfeile weg' })]), el('span', { className: 'abstand' }),
-        ...(solo ? [] : [knopf('Eigenes Feld', S.meins, neu(() => { S.meins = !S.meins; merke('meinsicht', S.meins); }))]), ...(gemeinsam() && !S.dreh ? [] : [knopf('Drehen', S.dreh, neu(() => S.dreh = !S.dreh))]),
-        ...(S.art === 'digital' ? [] : [knopf('Schärfen', S.scharf, neu(() => S.scharf = !S.scharf)), el('label', {}, 'Helligkeit', r)])); // wirkt nur auf das Livebild
+      const verbund = (name, ...k) => { const e = el('div', { className: 'verbund', ariaLabel: name }, ...k); e.setAttribute('role', 'group'); return e; };
+      const schalter = (t, an, f, title = '') => el('label', { title }, t, el('input', { type: 'checkbox', checked: an, onchange: neu(f) }));
+      const mehr = el('details', { className: 'mehr', open: S.mehr, ontoggle: e => { S.mehr = e.target.open; } }, el('summary', { textContent: 'Anzeige' }), el('div', {},
+        ...(solo ? [] : [schalter('Eigenes Feld zeigen', S.meins, () => { S.meins = !S.meins; merke('meinsicht', S.meins); })]),
+        schalter('Karte unter der Maus vergrößern', S.vorschau, () => { S.vorschau = !S.vorschau; merke('vorschau', S.vorschau); }, VERGROESSERN),
+        ...(gemeinsam() && !S.dreh ? [] : [schalter('Feld drehen', S.dreh, () => S.dreh = !S.dreh)]),
+        ...(S.art === 'digital' ? [] : [schalter('Livebild schärfen', S.scharf, () => S.scharf = !S.scharf), el('label', {}, 'Helligkeit', r)]))); // wirkt nur auf das Livebild
+      W.replaceChildren(verbund('Ansicht', knopf('Digital', S.art === 'digital', neu(() => { S.art = 'digital'; })), knopf('Live nach Zonen', S.art === 'zonen', neu(() => { S.art = 'zonen'; })), knopf('Live ganzes Feld', S.art === 'matte', neu(() => S.art = 'matte'))), el('span', { className: 'abstand' }),
+        verbund('Karte antippen heißt', Object.assign(knopf('Zeigen', S.geste === 'zeigen', neu(() => { S.geste = 'zeigen'; S.lupe = null; $('lupe').hidden = true; })), { title: 'Karte antippen markiert sie bei euch beiden. Noch einmal oder auf eine freie Fläche tippen nimmt die Markierung weg.' }),
+          ...(solo ? [] : [Object.assign(knopf('Pfeil ziehen', S.geste === 'pfeil', neu(() => { S.geste = 'pfeil'; })), { title: 'Von einer Karte zu einer anderen oder zu einem Namen ziehen. Mit der Maus geht das jederzeit, auch ohne diesen Knopf. Einen Pfeil antippen entfernt ihn.' })]), knopf('Lupe', S.geste === 'lupe', neu(() => S.geste = 'lupe'))),
+        ...(solo || !pfeile.mein.length ? [] : [Object.assign(knopf('Pfeile löschen', null, () => { pfeile.mein = []; sendePfeile(); }), { title: 'Nimmt alle deine Pfeile weg' })]), el('span', { className: 'abstand' }), mehr);
       return;
     }
     if (S.eigen === 'marken') {
@@ -494,8 +506,14 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     }
     W.replaceChildren(...teil); karteninfo();
   }
-  const reiter = () => { for (const b of $('reiter').children) b.setAttribute('aria-current', b.dataset.sicht === S.sicht && !!b.dataset.eigen === (S.sicht === 'eigen' && S.eigen === 'marken')); planStand = ''; werkzeug(); };
-  $('reiter').onclick = e => { if (e.target.dataset.sicht) { S.sicht = e.target.dataset.sicht; if (e.target.dataset.eigen) S.eigen = e.target.dataset.eigen; else if (S.sicht === 'eigen' && S.eigen === 'marken') S.eigen = 'karten'; reiter(); } };
+  const reiter = () => {
+    for (const b of $('reiter').children) b.setAttribute('aria-current', S.decks ? b.dataset.sicht === 'decks' : b.dataset.sicht === S.sicht && !!b.dataset.eigen === (S.sicht === 'eigen' && S.eigen === 'marken'));
+    if (!S.decks && !$('decksicht').hidden) Decks.verlasse(); $('decksicht').hidden = !S.decks; $('mitte').classList.toggle('decks', S.decks); planStand = ''; werkzeug();
+  };
+  $('reiter').onclick = e => {
+    const d = e.target.closest('button')?.dataset; if (!d) return; if (d.sicht === 'decks') return zeigeDeck();
+    S.decks = false; S.sicht = d.sicht; if (d.eigen) S.eigen = d.eigen; else if (S.sicht === 'eigen' && S.eigen === 'marken') S.eigen = 'karten'; reiter();
+  };
 
   // Nach jeder Änderung am Feld stimmen Leerbild und Kartengröße nicht mehr.
   // Ist beides schon bekannt, bleibt es beim Nachziehen der Ecken erhalten: Maße aus dem alten Feld übertragen, Tisch um die Karten herum neu lernen.
@@ -613,7 +631,8 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     benenne();
   }
   function zeigeDeck(einzeln) {
-    Decks.oeffne({ quellen: { video: () => video.eigen.readyState >= 2 ? video.eigen.srcObject : null, kamera: scankamera }, modus: () => ich.modus, aktiv: () => deck?.id, waehle: d => { deckFest = true; nimmDeck(d); }, geaendert: d => { if (d && d.id === deck?.id) nimmDeck(d); } }, einzeln);
+    S.decks = true; $('decksicht').hidden = false;
+    Decks.oeffne($('decksicht'), { quellen: { video: () => video.eigen.readyState >= 2 ? video.eigen.srcObject : null, kamera: scankamera }, modus: () => ich.modus, aktiv: () => deck?.id, ...(probe ? {} : { gewaehlt: 'Im Spiel', waehle: d => { deckFest = true; nimmDeck(d); if (hilfeAn && SCHRITTE.some(s => !s.fertig())) zeige('karten'); } }), geaendert: d => { if (d && d.id === deck?.id) nimmDeck(d); } }, einzeln); reiter();
   }
   // Deck wechseln: Karten des vorigen Decks vergessen. Nur umbenannt oder dasselbe Deck: alles bleibt, wie es ist.
   function nimmDeck(d) {
@@ -630,7 +649,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     ausschnitt.zeichne(video.eigen, eckenZuH(q), [{ r: [0, 0, 1, 1], d: [0, 0, 252, 352] }], { scharf: 0.7 });
   }
   $('kartedrehen').onclick = () => { er.setze(gefragt, kopfueber(gefragt.q)); er.aussehen(gefragt); zeigeAusschnitt(); };
-  $('nureine').onclick = () => { $('deckdialog').close(); benenne(); };
+  $('nureine').onclick = () => { S.decks = false; reiter(); benenne(); };
   function lerne(name, img, vorlage) {
     const m = er.lerne(gefragt, name, img, vorlage), d = img ? deck?.id : undefined; gelernte.push(Object.assign(er.vorlagen.at(-1), { d })); merke('gelernt2', [...lies('gelernt2', []), ...(probe || (img && !BILD_OK.test(img)) ? [] : [{ name, img, d, m: btoa(String.fromCharCode(...m)) }])].slice(-300)); planStand = ''; funde += '.'; $('kartendialog').close();
   }
@@ -769,7 +788,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   const gesichtAn = () => $('gesicht').getAttribute('aria-pressed') === 'true';
   const lage = { peer: 'verbinde', fehler: '', tisch: false, kam: false, handy: false };
   const erledigt = lies('erledigt', {}); let hilfeAn = !probe, hilfeStand = '';
-  const zeige = eigen => { S.sicht = 'eigen'; S.eigen = eigen; reiter(); };
+  const zeige = eigen => { S.decks = false; S.sicht = 'eigen'; S.eigen = eigen; reiter(); };
   const haken = k => () => { erledigt[k] = true; merke('erledigt', erledigt); anleitung(true); };
   function setzeModus(m) {
     if (m === ich.modus) return; const anfang = ich.leben === MODI[ich.modus].leben; ich.modus = m; if (anfang || solo) { ich.leben = MODI[m].leben; vergiss('ich'); }
@@ -792,10 +811,10 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   function anleitung(springe) {
     const nr = SCHRITTE.findIndex(s => !s.fertig()), s = SCHRITTE[nr], A = $('anleitung'), stand = JSON.stringify([hilfeAn, nr, s?.text()]);
     if (springe && s?.ort) zeige(s.ort);
-    if (!s && warFertig === false && !document.querySelector('dialog[open]') && !ziehen) { S.sicht = 'gegner'; reiter(); } if (s || !document.querySelector('dialog[open]')) warFertig = !s; // Einrichtung geschafft: an den Tisch
+    if (!s && warFertig === false && !S.decks && !document.querySelector('dialog[open]') && !ziehen) { S.sicht = 'gegner'; reiter(); } if (s || !S.decks && !document.querySelector('dialog[open]')) warFertig = !s; // Einrichtung geschafft: an den Tisch
     if (stand === hilfeStand) return; hilfeStand = stand; A.hidden = !hilfeAn; $('hilfe').setAttribute('aria-pressed', hilfeAn); planStand = '';
     const zu = knopf('Ausblenden', null, () => { hilfeAn = false; anleitung(); }); zu.className = 'still';
-    if (!s) return A.replaceChildren(el('div', {}, el('b', { textContent: 'Alles bereit' }), el('span', { textContent: solo ? 'Leg deine Karten hin. Unter „Gegnersicht“ siehst du dein Feld so, wie dein Mitspieler es sehen würde.' : 'Oben liegt das Feld deines Mitspielers, unten deins. Zieh mit der Maus von Karte zu Karte, um einen Pfeil zu zeigen.' })), Object.assign(knopf('Los geht’s', null, () => { hilfeAn = false; S.sicht = 'gegner'; reiter(); anleitung(); }), { className: 'haupt' }));
+    if (!s) return A.replaceChildren(el('div', {}, el('b', { textContent: 'Alles bereit' }), el('span', { textContent: solo ? 'Leg deine Karten hin. Unter „Gegnersicht“ siehst du dein Feld so, wie dein Mitspieler es sehen würde.' : 'Oben liegt das Feld deines Mitspielers, unten deins. Zieh mit der Maus von Karte zu Karte, um einen Pfeil zu zeigen.' })), Object.assign(knopf('Los geht’s', null, () => { hilfeAn = false; S.decks = false; S.sicht = 'gegner'; reiter(); anleitung(); }), { className: 'haupt' }));
     const k = [];
     if (s.tun) k.push(Object.assign(knopf(s.tun[0], null, () => { if (s.ort && (S.sicht !== 'eigen' || S.eigen !== s.ort)) zeige(s.ort); s.tun[1](); }), { className: 'haupt' })); // erst zeigen, dann ausführen
     else k.push(knopf('Zeigen', null, () => zeige(s.ort)));
@@ -861,7 +880,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     ich.ecken = [[0.12, 0.1], [0.9, 0.12], [0.96, 0.93], [0.05, 0.9]];
     const warte = async v => { while (v.readyState < 2) await new Promise(r => setTimeout(r, 50)); };
     await warte(video.eigen); await warte(video.gegner); er.merkeLeer(video.eigen, ich.ecken, ich.mass); erGegner.merkeLeer(video.gegner, du.ecken, du.mass); probetische.forEach(p => p.male());
-    $('einladen').textContent = 'Beenden'; $('ton').hidden = $('gesicht').hidden = $('gesten').hidden = $('geraete').hidden = $('koppeln').hidden = $('hilfe').hidden = true;
+    $('einladen').textContent = 'Beenden'; $('sprechen').hidden = $('ton').hidden = $('gesicht').hidden = $('gesten').hidden = $('geraete').hidden = $('koppeln').hidden = $('hilfe').hidden = true;
   }
   $('einladen').onclick = () => { if (!probe) return $('einladedialog').showModal(); probetische.forEach(p => p.stopp()); location.reload(); };
   $('koppeln').onclick = () => $('dialog').showModal(); $('einladzu').onclick = () => $('einladedialog').close();
@@ -870,7 +889,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   $('kopieren').onclick = async () => { const u = link(code, 3 - platz); try { await navigator.clipboard.writeText(u); $('kopieren').textContent = 'Link kopiert'; } catch { $('einladtext').textContent = u; } };
   $('webcam').onclick = async () => { try { await eigeneKamera(await holeKamera({ facingMode: { ideal: 'environment' } })); $('dialog').close(); anleitung(true); } catch (e) { $('dialoginfo').textContent = kameraFehler(e); } };
   $('ton').onclick = () => ton ? tonAus() : tonAn();
-  reiter(); anzeigen(); status(); rahmenbild();
+  $('reiter').querySelector('[data-sicht=decks]').hidden = EINGEBETTET; reiter(); anzeigen(); status(); rahmenbild();
   if (netz && !solo) { if (hoer.ton) tonAn(); if (hoer.gesicht) $('gesicht').click(); } // nach dem Neuladen im selben Spiel
 }
 
@@ -890,10 +909,16 @@ function zeigeDeckwahl(id) {
 }
 const schlageVor = () => { deckFest = false; zeigeDeckwahl(Decks.vorschlag(startModus())?.id); };
 if (typeof altesSpiel?.deck === 'string') { deckFest = true; zeigeDeckwahl(altesSpiel.deck); } else schlageVor();
-$('deckteil').hidden = EINGEBETTET; addEventListener('decksneu', () => { if ($('start').hidden) return; if (deckFest) zeigeDeckwahl($('deckauswahl').value); else schlageVor(); });
+$('deckteil').hidden = $('startreiter').hidden = EINGEBETTET; addEventListener('decksneu', () => { if ($('start').hidden) return; if (deckFest) zeigeDeckwahl($('deckauswahl').value); else schlageVor(); });
 $('deckauswahl').onchange = () => { deckFest = true; };
 $('neuteil').addEventListener('change', () => { if (!(deckFest && Decks.hole($('deckauswahl').value)?.modus === gewaehlt())) schlageVor(); });
-$('meinedecks').onclick = () => Decks.oeffne({ quellen: { kamera: scankamera, koppeln: scankopplung }, modus: () => startModus() || gewaehlt(), aktiv: () => $('deckauswahl').value, waehle: d => { deckFest = true; zeigeDeckwahl(d.id); }, geaendert: () => zeigeDeckwahl($('deckauswahl').value) });
+function startSeite(decks) { // Reiter der Startseite
+  for (const b of $('startreiter').children) b.setAttribute('aria-current', (b.dataset.zu === 'decks') === decks);
+  if (!decks && !$('startdecks').hidden) Decks.verlasse(); $('spielen').hidden = decks; $('startdecks').hidden = !decks;
+  if (decks) Decks.oeffne($('startdecks'), { quellen: { kamera: scankamera, koppeln: scankopplung }, gewaehlt: 'Ausgewählt', modus: () => startModus() || gewaehlt(), aktiv: () => $('deckauswahl').value, waehle: d => { deckFest = true; zeigeDeckwahl(d.id); }, geaendert: () => zeigeDeckwahl($('deckauswahl').value) });
+}
+$('startreiter').onclick = e => { const b = e.target.closest('button'); if (b) startSeite(b.dataset.zu === 'decks'); };
+$('meinedecks').onclick = () => startSeite(true);
 const los = o => { speichere('modus', gewaehlt()); const name = $('name').value.trim(); speichere('name', name); return spieltisch({ name: name || (o.probe ? 'Du' : `Spieler ${o.platz}`), modus: gewaehlt(), deck: Decks.hole($('deckauswahl').value), deckFest, ...o }); };
 const betrete = (code, platz) => { history.replaceState(null, '', link(code, platz)); return los({ code, platz }); };
 $('solo').onclick = () => { const code = gespeichert('solocode', null) || neuerCode(); speichere('solocode', code); return los({ solo: true, platz: 1, code }); }; // gleicher Code nach dem Neuladen, damit das Handy verbunden bleibt
@@ -902,7 +927,7 @@ $('probe').onclick = () => los({ probe: true, platz: 1, code: 'PROBE' });
 $('alskamera').onclick = () => einladung.code.length === 8 && einladung.platz === 1 ? location.assign(link(einladung.code, 1, 'kamera')) : kameraSeite();
 if (einladung.code.length === 8 && einladung.rolle === 'kamera') kameraSeite(einladung);
 else if (einladung.code.length === 8) {
-  $('neu').textContent = 'Mitspielen'; for (const id of ['codeteil', 'solo', 'probe', 'neuteil']) $(id).hidden = true;
+  $('neu').textContent = 'Mitspielen'; for (const id of ['codeteil', 'testteil', 'neuteil']) $(id).hidden = true; $('start').classList.add('eingeladen');
   $('starttitel').textContent = einladung.platz === 2 ? 'Du bist zum Spiel eingeladen' : 'Zurück an deinen Tisch';
   $('startform').onsubmit = e => { e.preventDefault(); betrete(einladung.code, einladung.platz); };
 } else {

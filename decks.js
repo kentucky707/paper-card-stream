@@ -49,7 +49,7 @@ const Decks = (() => {
   // Ergebnis eines Abgleichs einsetzen. Ein laufendes Spiel behält sein Deck.
   function uebernimm(b) {
     if (!schreibe('decks', b.decks) || !schreibe('decks-weg', b.korb)) return false;
-    dispatchEvent(new Event('decksneu')); if ($('deckdialog').open && !$('deckuebersicht').hidden) zeigeListe(); return true;
+    dispatchEvent(new Event('decksneu')); if (offen()) { maleListe(); if (inArbeit && formOffen() && !ungesichert()) { const d = hole(inArbeit.id); if (!d) zeigeListe(); else if (d.zeit !== inArbeit.zeit) bearbeite(d); } } return true;
   }
   // Decks von außen aufnehmen. Bei gleicher Kennung bleibt die zuletzt geänderte Fassung. Ergebnis: Anzahl oder -1 bei Speicherfehler
   function nimmAuf(neu) {
@@ -67,24 +67,31 @@ const Decks = (() => {
     return l.find(d => d.id === z[modus || 'alle']) || l.sort((a, b) => b.zeit - a.zeit)[0] || null;
   }
 
-  /* Fenster „Meine Decks“ */
+  /* Reiter „Meine Decks“, auf der Startseite und am Tisch: links die Liste, daneben das geöffnete Deck. Schmal steht nur eins von beiden da. */
   let W = {}, inArbeit = null, anfang = '';
   const melde = t => { $('deckmeldung').textContent = t; };
   const stand = () => JSON.stringify([$('deckname').value, $('deck').value, $('deckmodus').value]);
   const beschreibe = d => `${DECKMODI[d.modus]} · ${zaehleKarten(d.text)} Karten`;
-  function zeigeListe() {
-    inArbeit = null; $('deckform').hidden = $('druckwahl').hidden = true; $('deckuebersicht').hidden = false;
+  const inhalt = $('deckinhalt'), offen = () => !!inhalt.parentElement && !inhalt.parentElement.hidden, breit = () => inhalt.clientWidth >= 760;
+  const formOffen = () => !$('deckform').hidden, ungesichert = () => !!inhalt.dataset.detail && stand() !== anfang;
+  const frei = () => { if (!ungesichert()) return true; melde('Deine Änderungen sind noch nicht gespeichert. Tippe auf „Speichern“ oder „Abbrechen“.'); return false; };
+  const detail = an => { if (an) inhalt.dataset.detail = 1; else delete inhalt.dataset.detail; };
+  function zeigeListe() { inArbeit = null; detail(false); $('deckform').hidden = $('druckwahl').hidden = $('scan').hidden = true; maleListe(); }
+  // Nach dem Speichern oder Abbrechen: breit bleibt ein Deck offen, schmal geht es zurück zur Liste
+  function weiter(id) { const d = breit() && (hole(id) || hole(W.aktiv?.()) || liste()[0]); if (d) bearbeite(d); else zeigeListe(); }
+  function nimm(d) { W.waehle(d); maleListe(); melde(`„${d.name}“ ist ausgewählt.`); }
+  function maleListe() {
     const l = liste(), aktiv = W.aktiv?.(); $('deckexport').hidden = !l.length; $('deckleer').hidden = !!l.length; zeigeSchutz();
     $('deckliste').replaceChildren(...l.map(d => {
-      const an = d.id === aktiv, wahl = el('button', { type: 'button', className: 'deckwahl', onclick: () => { W.waehle(d); $('deckdialog').close(); } }, el('b', { textContent: d.name }), el('span', { textContent: beschreibe(d) + (an ? ' · ausgewählt' : '') }));
-      wahl.setAttribute('aria-pressed', an);
-      return el('li', {}, wahl, el('button', { type: 'button', textContent: 'Bearbeiten', ariaLabel: `${d.name} bearbeiten`, onclick: () => bearbeite(d) }));
+      const an = d.id === aktiv, auf = el('button', { type: 'button', className: 'deckwahl', title: 'Deck ansehen und bearbeiten', onclick: () => { if (d.id !== inArbeit?.id && frei()) bearbeite(d); } }, el('b', { textContent: d.name }), el('span', { textContent: beschreibe(d) }));
+      auf.setAttribute('aria-current', d.id === inArbeit?.id);
+      return el('li', { className: an ? 'aktiv' : '' }, auf, ...(!W.waehle ? [] : an ? [el('span', { className: 'imspiel', textContent: `✓ ${W.gewaehlt}` })] : [el('button', { type: 'button', textContent: 'Auswählen', ariaLabel: `${d.name} auswählen`, onclick: () => nimm(d) })]));
     }));
   }
   function bearbeite(d) {
-    inArbeit = d; melde(''); $('deckuebersicht').hidden = $('druckwahl').hidden = true; $('deckform').hidden = false; $('deckformtitel').textContent = d ? 'Deck bearbeiten' : 'Neues Deck';
+    inArbeit = d; melde(''); detail(true); $('druckwahl').hidden = $('scan').hidden = true; $('deckform').hidden = false; $('deckformtitel').textContent = d ? d.name : 'Neues Deck';
     $('deckname').value = d?.name || ''; $('deck').value = d?.text || ''; $('deckmodus').value = d?.modus || W.modus(); anfang = stand();
-    zeigeSchutz(); $('deckweg').hidden = !d; $('deckweg').textContent = 'Löschen'; delete $('deckweg').dataset.sicher; zeigeTeil(d ? 'karten' : 'text');
+    maleListe(); $('deckweg').hidden = !d; $('deckweg').textContent = 'Löschen'; delete $('deckweg').dataset.sicher; zeigeTeil(d ? 'karten' : 'text');
   }
 
   /* Karten im Deck: Der Text bleibt die Quelle, jede Zeile lässt sich einzeln ändern. So bleiben Überschriften wie „Sideboard“ erhalten. */
@@ -177,16 +184,16 @@ const Decks = (() => {
   };
   function scanEnde() { Einlesen.beende(); $('scan').hidden = true; $('deckform').hidden = false; zeigeTeil('karten'); melde('Prüf die Liste und tippe auf „Speichern“.'); }
   $('scanfertig').onclick = scanEnde;
-  // W: { modus(), aktiv(), waehle(deck), geaendert(deck) }; einzeln: nur eine Karte benennen anbieten
-  function oeffne(w, einzeln) {
-    W = w; melde(''); $('nureine').hidden = !einzeln; if (!$('deckdialog').open) $('deckdialog').showModal();
-    if (liste().length || papierkorb().length || Sicherung.stand().datei) zeigeListe(); else bearbeite(null);
+  // wo: Bereich, in dem die Decks erscheinen. W: { modus(), aktiv(), geaendert(deck) } und zum Auswählen { waehle(deck), gewaehlt: Beschriftung }; einzeln: nur eine Karte benennen anbieten
+  function oeffne(wo, w, einzeln) {
+    W = w; if (inhalt.parentElement !== wo) wo.append(inhalt); $('nureine').hidden = !einzeln;
+    if (ungesichert()) return maleListe(); // angefangene Änderungen überstehen den Wechsel des Reiters
+    if (liste().length) weiter(inArbeit?.id); else if (papierkorb().length || Sicherung.stand().datei) zeigeListe(); else bearbeite(null);
   }
-  $('deckneu').onclick = () => bearbeite(null);
-  $('deckzu').onclick = () => $('deckdialog').close();
-  $('deckdialog').addEventListener('close', () => { Einlesen.beende(); $('scan').hidden = true; });
-  $('deckabbruch').onclick = () => { melde(''); if (liste().length || papierkorb().length || Sicherung.stand().datei) zeigeListe(); else $('deckdialog').close(); };
-  $('deckdialog').addEventListener('cancel', e => { if (e.target !== $('deckdialog')) return; if (!$('druckwahl').hidden) { e.preventDefault(); zurueck(); } else if (!$('scan').hidden) { e.preventDefault(); scanEnde(); } else if (!$('deckform').hidden && stand() !== anfang) { e.preventDefault(); melde('Deine Änderungen sind noch nicht gespeichert. Tippe auf „Speichern“ oder „Abbrechen“.'); } });
+  function verlasse() { if (!$('scan').hidden) scanEnde(); else Einlesen.beende(); }
+  $('deckneu').onclick = () => { if (frei()) bearbeite(null); };
+  $('deckabbruch').onclick = () => { melde(''); weiter(inArbeit?.id); };
+  inhalt.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('druckwahl').hidden) zurueck(); else if (!$('scan').hidden) scanEnde(); });
   $('deckform').onsubmit = e => {
     e.preventDefault(); const text = $('deck').value, neu = !inArbeit;
     if (!zaehleKarten(text)) return melde('Füge zuerst deine Karten ein, eine Karte je Zeile.');
@@ -198,13 +205,13 @@ const Decks = (() => {
     if (jetzt && jetzt.zeit > inArbeit.zeit && jetzt.text !== text && !sichere({ ...jetzt, id: neueId(), name: `${jetzt.name.slice(0, 44)} (andere Fassung)` })) return melde(VOLL);
     const d = sichere({ id: inArbeit?.id || neueId(), name, modus: $('deckmodus').value, text });
     if (!d) return melde(VOLL);
-    if (neu) W.waehle(d); else W.geaendert(d);
-    Sicherung.geaendert(true); zeigeListe(); melde(`„${d.name}“ ist gespeichert${neu ? ' und ausgewählt' : ''}.`);
+    const nimmt = neu && W.waehle && !W.aktiv?.(); if (nimmt) W.waehle(d); else W.geaendert(d); // ein laufendes Spiel behält sein Deck
+    Sicherung.geaendert(true); weiter(d.id); melde(`„${d.name}“ ist gespeichert${nimmt ? ' und ausgewählt' : ''}.`);
   };
   $('deckweg').onclick = () => {
     if (!$('deckweg').dataset.sicher) { $('deckweg').dataset.sicher = 1; $('deckweg').textContent = 'Wirklich löschen?'; return; }
     const d = inArbeit; if (!loesche(d.id)) return melde(VOLL);
-    W.geaendert(null); Sicherung.geaendert(true); zeigeListe(); melde(`„${d.name}“ liegt noch ${KORBTAGE} Tage unter „Gelöschte Decks“.`);
+    W.geaendert(null); Sicherung.geaendert(true); weiter(); melde(`„${d.name}“ liegt noch ${KORBTAGE} Tage unter „Gelöschte Decks“.`);
   };
   $('deckexport').onclick = () => {
     const l = liste(), u = URL.createObjectURL(new Blob([alsText({ decks: l, korb: [] })], { type: 'application/json' }));
@@ -217,12 +224,12 @@ const Decks = (() => {
     let neu = []; try { if (f.size < 2e7) neu = ausText(await f.text())?.decks || []; } catch { }
     if (!neu.length) return melde('In dieser Datei habe ich keine Decks gefunden. Es muss eine Datei aus „Exportieren“ sein.');
     const n = nimmAuf(neu); if (n < 0) return melde(VOLL); Sicherung.geaendert(true);
-    zeigeListe(); melde(`${n} von ${neu.length} Decks übernommen.${n < neu.length ? ' Die übrigen sind hier schon gleich oder neuer vorhanden.' : ''}`);
+    if (ungesichert()) maleListe(); else weiter(inArbeit?.id); melde(`${n} von ${neu.length} Decks übernommen.${n < neu.length ? ' Die übrigen sind hier schon gleich oder neuer vorhanden.' : ''}`);
   };
 
   /* Schutz vor Verlust: Zustand anzeigen, Sicherungsdatei, Papierkorb */
   const knopf = (t, f, art = '') => el('button', { type: 'button', textContent: t, className: art, onclick: f });
-  async function ausDatei() { if (Sicherung.KANN) { if (await Sicherung.vorhandeneDatei() && Sicherung.stand().zustand === 'ok') { zeigeListe(); melde(liste().length ? 'Die Sicherung ist eingelesen.' : 'In dieser Datei sind noch keine Decks.'); } else zeigeSchutz(); } else $('deckdatei').click(); }
+  async function ausDatei() { if (Sicherung.KANN) { if (await Sicherung.vorhandeneDatei() && Sicherung.stand().zustand === 'ok') { if (ungesichert()) maleListe(); else weiter(inArbeit?.id); melde(liste().length ? 'Die Sicherung ist eingelesen.' : 'In dieser Datei sind noch keine Decks.'); } else zeigeSchutz(); } else $('deckdatei').click(); }
   // Chrome gibt die Datei nach einem Neustart manchmal erst nach einem Klick wieder frei: genau ein Knopf, auf der Startseite und hier
   function zeigeErlaubnis() { const s = Sicherung.stand(), k = $('sicherungerlauben'); k.hidden = s.zustand !== 'erlaubnis'; k.textContent = `Decks mit „${s.datei}“ abgleichen`; }
   const erlaube = () => Sicherung.abgleich(true);
@@ -242,7 +249,7 @@ const Decks = (() => {
     teile.push(el('p', { className: 'klein', textContent: `Deine Decks liegen in diesem Browser auf diesem Gerät. ${s.dauerhaft ? 'Er hat zugesagt, sie nicht von selbst zu löschen.' : 'Er hat noch nicht zugesagt, sie bei Platzmangel zu behalten. Ein Lesezeichen für diese Seite kann helfen.'} Löschst du selbst die Browserdaten, sind sie hier weg${s.datei ? ' und nur noch in der Sicherungsdatei' : ''}.` }));
     K.replaceChildren(...teile);
     const weg = papierkorb(); $('deckkorb').hidden = !weg.length; $('deckkorbtitel').textContent = `Gelöschte Decks (${weg.length})`;
-    $('deckkorbliste').replaceChildren(...weg.map(d => el('li', {}, el('span', { textContent: `${d.name} · noch ${Math.max(1, Math.ceil((d.weg + KORBTAGE * 864e5 - Date.now()) / 864e5))} Tage` }), el('button', { type: 'button', textContent: 'Wiederherstellen', ariaLabel: `${d.name} wiederherstellen`, onclick: () => { if (!holeZurueck(d)) return melde(VOLL); W.geaendert(null); Sicherung.geaendert(true); zeigeListe(); melde(`„${d.name}“ ist wieder da.`); } }))));
+    $('deckkorbliste').replaceChildren(...weg.map(d => el('li', {}, el('span', { textContent: `${d.name} · noch ${Math.max(1, Math.ceil((d.weg + KORBTAGE * 864e5 - Date.now()) / 864e5))} Tage` }), el('button', { type: 'button', textContent: 'Wiederherstellen', ariaLabel: `${d.name} wiederherstellen`, onclick: () => { if (!holeZurueck(d)) return melde(VOLL); W.geaendert(null); Sicherung.geaendert(true); if (ungesichert()) maleListe(); else weiter(d.id); melde(`„${d.name}“ ist wieder da.`); } }))));
     $('deckrettung').hidden = !!l.length;
   }
   $('deckrettung').onclick = ausDatei;
@@ -251,6 +258,6 @@ const Decks = (() => {
     liste(); if (localStorage.getItem('pt-decks') !== null) return; const b = ausText(alsText(k)); if (!b?.decks.length) return;
     if (schreibe('decks', b.decks)) { if (!korb().length) schreibe('decks-weg', b.korb); dispatchEvent(new Event('decksneu')); }
   }
-  raeumeAuf(); Sicherung.starte({ bestand: () => ({ decks: liste(), korb: korb() }), alsText, ausText, uebernimm, retten }, () => { zeigeErlaubnis(); if ($('deckdialog').open) zeigeSchutz(); });
-  return { liste, hole, vorschlag, benutzt, oeffne };
+  raeumeAuf(); Sicherung.starte({ bestand: () => ({ decks: liste(), korb: korb() }), alsText, ausText, uebernimm, retten }, () => { zeigeErlaubnis(); if (offen()) zeigeSchutz(); });
+  return { liste, hole, vorschlag, benutzt, oeffne, verlasse };
 })();

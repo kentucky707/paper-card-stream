@@ -1,0 +1,10 @@
+/* Reiter „Meine Decks“: links die Liste, rechts das geöffnete Deck. Schmal steht nur eins von beiden da. */
+#startdecks,#decksicht{container-type:inline-size}
+#deckinhalt{display:grid;grid-template-columns:minmax(0,1fr);gap:16px 26px;align-items:start}
+.deckkopf{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap;min-height:34px}.deckkopf p{margin:0;font-size:15px;color:var(--leise)}#deckmeldung{color:var(--text)}
+#deckform,#druckwahl,#scan{min-width:0}#deckinhalt[data-detail] #deckuebersicht{display:none}
+#deckliste li{align-items:stretch;border:1px solid var(--linie);border-radius:10px;background:var(--flaeche);overflow:hidden;gap:0}#deckliste li.aktiv{border-color:var(--akzent)}#deckliste li>*{border:0;border-radius:0;background:none}
+#deckliste .deckwahl{padding:10px 14px}.deckwahl b{font:700 19px/1.2 var(--titel)}.deckwahl span{color:var(--leise)}#deckliste .deckwahl[aria-current=true]{background:color-mix(in srgb,var(--text) 8%,transparent)}#deckliste li>button:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}#deckliste li>:last-child:not(.deckwahl){display:grid;place-items:center;flex:none;padding:0 13px;border-left:1px solid var(--linie);font-size:14px}
+.imspiel{color:var(--akzent);font-weight:650}
+#deckform>.reihe:last-child{position:sticky;bottom:0;z-index:2;padding:12px 0;background:var(--grund);border-top:1px solid var(--linie)}#deckexport,#deckimport{min-height:38px;font-size:15px}#deckform>h3{font-size:26px;overflow-wrap:anywhere}
+@container (min-width:760px){#deckinhalt{grid-template-columns:320px minmax(0,1fr)}.deckkopf{grid-column:1/-1}#deckuebersicht{grid-column:1;grid-row:2/span 4}#deckform,#druckwahl,#scan,#nureine{grid-column:2}#deckinhalt[data-detail] #deckuebersicht{display:grid}}

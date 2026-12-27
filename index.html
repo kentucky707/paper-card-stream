@@ -1,18 +1,24 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
 <title>Papiertisch</title>
-<meta name="claude:search" content="Papiertisch ist eine Oberfläche, um Sammelkartenspiele mit echten Papierkarten aus der Ferne zu spielen. Eine Handykamera filmt die Spielmatte, das Bild wird entzerrt und nach Zonen geordnet angezeigt, dazu Lebenspunkte, Zeiger, Lupe und Zoneneditor. Dunkelroter Spieltisch, ähnlich einem Webcam-Spieltisch.">
+<meta name="claude:search" content="Papiertisch ist eine Oberfläche, um Sammelkartenspiele mit echten Papierkarten aus der Ferne zu spielen. Eine Handykamera filmt die Spielmatte, das Bild wird entzerrt und nach Zonen geordnet angezeigt, dazu Lebenspunkte, Zeiger, Lupe und Zoneneditor. Ruhiger dunkler Spieltisch in Schiefer und Altgold.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="marken.css">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="tisch.css">
-<link rel="stylesheet" href="nachschlag.css"><link rel="stylesheet" href="wurf.css"><link rel="stylesheet" href="gesicht.css"><link rel="stylesheet" href="gesten.css"><script src="wurf.js" defer></script></head><body>
+<link rel="stylesheet" href="decks.css"><link rel="stylesheet" href="nachschlag.css"><link rel="stylesheet" href="wurf.css"><link rel="stylesheet" href="gesicht.css"><link rel="stylesheet" href="gesten.css"><script src="wurf.js" defer></script></head><body>
 
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="z-tisch" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 12h18M7 7v2M12 7v2M7 15v2M12 15v2M17 15v2"/></symbol>
+  <symbol id="z-feld" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8.500 7.500h7v9h-7z"/></symbol>
+  <symbol id="z-counter" viewBox="0 0 24 24"><circle cx="9" cy="9" r="5.500"/><circle cx="15" cy="15" r="5.500"/><path d="M15 12.800v4.400M12.800 15h4.400"/></symbol>
+  <symbol id="z-decks" viewBox="0 0 24 24"><path d="M9 3h10v14H9zM9 6H5v15h11v-4"/></symbol></svg>
 <main id="start" class="seite">
+  <header><strong>Papiertisch</strong><nav id="startreiter" class="reiter"><button type="button" data-zu="spielen" aria-current="true"><svg aria-hidden="true"><use href="#z-tisch"/></svg><span>Spielen</span></button><button type="button" data-zu="decks"><svg aria-hidden="true"><use href="#z-decks"/></svg><span>Decks</span></button></nav></header>
+  <div id="spielen">
   <div class="titel"><h1>Papiertisch</h1><p>Mit echten Karten gegeneinander spielen, auch wenn ihr an verschiedenen Orten sitzt.</p></div>
-  <button type="button" id="alskamera" class="breit"><b>Dieses Handy als Kamera verwenden</b><span>Filmt deinen Tisch. Gespielt wird am anderen Gerät.</span></button>
   <form id="startform">
-    <h2 id="starttitel">An diesem Gerät spielen</h2>
-    <p id="starttext" class="klein">Hier siehst du das Spielfeld. Am besten eignet sich ein Laptop oder Tablet, dein Handy koppelst du danach als Kamera.</p>
+    <div class="kasten"><h2 id="starttitel">Neues Spiel</h2>
+    <p id="starttext" class="klein">Für Laptop oder Tablet. Dein Handy koppelst du danach als Kamera.</p>
     <label>Dein Name<input id="name" maxlength="24" autocomplete="nickname" placeholder="Spielername"></label>
     <fieldset id="neuteil"><legend>Was spielt ihr?</legend>
       <label class="wahl"><input type="radio" name="modus" value="standard"><span>Standard</span></label>
@@ -20,13 +26,15 @@
       <p class="klein">Setzt Zonen und Lebenspunkte: Standard 20, Commander 40. Dein Mitspieler übernimmt die Wahl.</p></fieldset>
     <div class="reihe" id="deckteil"><label id="deckfeld">Dein Deck<select id="deckauswahl"></select></label><button type="button" id="meinedecks">Meine Decks</button></div>
     <button type="button" id="sicherungerlauben" hidden></button>
-    <button class="haupt" id="neu" type="submit">Neues Spiel eröffnen</button>
-    <button type="button" id="solo">Allein testen mit eigener Kamera</button>
-    <div class="reihe" id="codeteil"><label>Spielcode vom Mitspieler<input id="code" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="8 Zeichen"></label><button type="button" id="beitreten">Beitreten</button></div>
-    <button type="button" id="probe" class="still">Probetisch mit erfundenen Karten</button>
-    <p id="startinfo" role="status"></p>
+    <button class="haupt gross" id="neu" type="submit">Neues Spiel eröffnen</button>
+    <p id="startinfo" role="status"></p></div>
+    <div class="nebenan" id="nebenan">
+      <div class="kasten" id="codeteil"><h2>Mitspielen</h2><label>Spielcode vom Mitspieler<input id="code" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="8 Zeichen"></label><button type="button" id="beitreten">Beitreten</button></div>
+      <button type="button" id="alskamera" class="breit"><b>Dieses Handy als Kamera verwenden</b><span>Filmt deinen Tisch. Gespielt wird am anderen Gerät.</span></button>
+      <div class="kasten" id="testteil"><h2>Ausprobieren</h2><button type="button" id="solo">Allein testen mit eigener Kamera</button><button type="button" id="probe">Probetisch mit erfundenen Karten</button></div></div>
     <p class="klein">Inoffizielles Fanprojekt, nicht von Wizards of the Coast. Kartendaten und Kartenbilder: Scryfall.</p>
-  </form>
+  </form></div>
+  <section id="startdecks" aria-label="Meine Decks" hidden></section>
 </main>
 
 <main id="kamera" class="seite" hidden>
@@ -40,8 +48,8 @@
 </main>
 
 <main id="tisch" hidden>
-  <header><strong>Papiertisch</strong><nav id="reiter"><button data-sicht="gegner">Tisch</button><button data-sicht="eigen">Mein Feld</button><button data-sicht="eigen" data-eigen="marken">Tokens und Counter</button></nav>
-    <span id="netzstatus" role="status"></span><button id="hilfe">Anleitung</button><button id="koppeln">Kamera verbinden</button><button id="einladen">Mitspieler einladen</button></header>
+  <header><strong>Papiertisch</strong><nav id="reiter" class="reiter"><button data-sicht="gegner"><svg aria-hidden="true"><use href="#z-tisch"/></svg><span>Tisch</span></button><button data-sicht="eigen"><svg aria-hidden="true"><use href="#z-feld"/></svg><span>Mein Feld</span></button><button data-sicht="eigen" data-eigen="marken"><svg aria-hidden="true"><use href="#z-counter"/></svg><span>Tokens und Counter</span></button><button data-sicht="decks"><svg aria-hidden="true"><use href="#z-decks"/></svg><span>Decks</span></button></nav>
+    <span id="netzstatus" role="status"></span><button id="hilfe" class="still">Anleitung</button><button id="koppeln" class="still">Kamera verbinden</button><button id="einladen" class="still">Mitspieler einladen</button></header>
   <section id="mitte">
     <div id="anleitung" hidden></div>
     <div id="werkzeug"></div>
@@ -50,6 +58,7 @@
       <div id="mittellinie" hidden><b id="schildgegner"></b><span id="werdran"></span><b id="schildmein"></b></div>
       <div id="meinfeld" aria-label="Dein Feld" hidden><div class="unten"></div><div class="digital"></div><p></p></div>
     </div>
+    <section id="decksicht" aria-label="Meine Decks" hidden></section>
     <div id="ansage" role="status"></div>
     <div id="geste" aria-hidden="true"><i></i><span>Halten: Zug beenden</span></div>
   </section>
@@ -62,14 +71,15 @@
     <button id="zug" class="haupt"></button>
     <button id="zugzurueck" class="still" hidden>Zugende zurücknehmen</button>
     <button id="beginnt" class="still" hidden></button>
-    <div class="reihe"><button id="wuerfel">W20 würfeln</button><button id="muenze">Münze werfen</button></div>
-    <div class="reihe"><button id="ton" class="still">Mikrofon einschalten</button><button id="gesicht" class="still">Webcam einschalten</button></div>
+    <div class="gruppe"><div class="reihe"><button id="wuerfel">W20 würfeln</button><button id="muenze">Münze werfen</button></div></div>
+    <div class="gruppe" id="sprechen"><div class="reihe"><button id="ton" class="still">Mikrofon einschalten</button><button id="gesicht" class="still">Webcam einschalten</button></div>
     <button id="gesten" class="still"></button><p id="gesteninfo" class="klein" role="status" hidden></p>
     <details class="geraete" id="geraete"><summary>Webcam und Mikrofon wählen</summary>
       <label>Webcam für dein Gesicht<select id="gesichtwahl"></select></label><p id="gesichtinfo" role="status" hidden></p>
       <label>Mikrofon<select id="tonwahl"></select></label><p id="toninfo" role="status" hidden></p></details>
     <button id="gesichtzeigen" class="still" hidden>Videochat wieder einblenden</button>
-    <button id="partie" class="still">Nächste Partie</button>
+    </div>
+    <div class="gruppe" id="partieteil"><button id="partie" class="still">Nächste Partie</button></div>
     <p id="messung" hidden></p>
     <section id="lupe" hidden><canvas width="640" height="640"></canvas>
       <form id="suche"><input id="kartenname" aria-label="Kartenname" placeholder="Kartenname"><button>Karte zeigen</button></form><img id="kartenbild" alt="" hidden><p id="suchinfo" role="status"></p></section>
@@ -84,7 +94,7 @@
   <p id="dialoginfo" role="status"></p>
   <div class="reihe"><button id="webcam">Kamera dieses Geräts verwenden</button><button id="zu">Später verbinden</button></div></dialog>
 <dialog id="partiedialog"><h2>Nächste Partie</h2><p id="partietext"></p>
-  <p class="klein">Lebenspunkte und Zähler gehen auf den Anfang zurück, Tokens, Counter und Pfeile verschwinden. Kamera, Zonen und Deck bleiben. Ein anderes Deck wählst du danach unter „Mein Feld“, „3. Karten“.</p>
+  <p class="klein">Lebenspunkte und Zähler gehen auf den Anfang zurück, Tokens, Counter und Pfeile verschwinden. Kamera, Zonen und Deck bleiben. Ein anderes Deck wählst du danach unter „Decks“.</p>
   <div class="reihe"><button id="partieja" class="haupt"></button><button id="partienein">Noch nicht</button></div></dialog>
 <dialog id="einladedialog"><h2>Mitspieler einladen</h2>
   <p id="einladtext">Schick deinem Mitspieler diesen Link für Laptop oder Tablet. Das eigene Handy wird dort danach genauso gekoppelt wie bei dir.</p>
@@ -92,10 +102,10 @@
   <p>Oder sag den Spielcode durch:</p><p id="grosscode" class="code"></p>
   <p class="klein">Diesen Link nicht mit deinem eigenen Handy öffnen. Dein Handy koppelst du über „Kamera verbinden“.</p>
   <p id="einladinfo" role="status"></p><button id="einladzu">Schließen</button></dialog>
-<dialog id="deckdialog"><h2>Meine Decks</h2>
+<div id="deckinhalt"><div class="deckkopf"><h2>Meine Decks</h2><p id="deckmeldung" role="status"></p><p id="deckinfo" role="status"></p></div>
   <div id="deckuebersicht"><p id="deckleer">Noch kein Deck gespeichert.</p><ul id="deckliste"></ul>
-    <button type="button" id="deckneu">Neues Deck</button>
-    <div class="reihe"><button type="button" id="deckexport" class="still">Exportieren</button><button type="button" id="deckimport" class="still">Importieren</button><button type="button" id="deckzu">Schließen</button></div>
+    <button type="button" id="deckneu" class="haupt">Neues Deck</button>
+    <div class="reihe"><button type="button" id="deckexport" class="still">Exportieren</button><button type="button" id="deckimport" class="still">Importieren</button></div>
     <input type="file" id="deckdatei" accept=".json,application/json" hidden>
     <div id="decksicher"></div>
     <details id="deckkorb" hidden><summary id="deckkorbtitel"></summary><ul id="deckkorbliste"></ul></details></div>
@@ -115,7 +125,7 @@
     <button type="button" id="scanfertig" class="haupt">Fertig, zurück zum Deck</button></div>
   <div id="druckwahl" hidden><h3 id="drucktitel"></h3><p class="klein">Tippe auf die Ausgabe, die du besitzt. Kartenbilder: Scryfall.</p><div id="drucke"></div>
     <div class="reihe"><button type="button" id="druckmehr" hidden>Weitere Ausgaben laden</button><button type="button" id="druckzu">Zurück zum Deck</button></div></div>
-  <p id="deckmeldung" role="status"></p><p id="deckinfo" role="status"></p><button id="nureine" class="still" hidden>Ohne Deckliste nur diese eine Karte benennen</button></dialog>
+  <button id="nureine" class="still" hidden>Ohne Deckliste nur diese eine Karte benennen</button></div>
 <dialog id="kartendialog"><h2>Welche Karte ist das?</h2><canvas id="kartenausschnitt" width="252" height="352"></canvas><button type="button" id="kartedrehen">Bild um 180° drehen</button>
   <p class="klein">Nur nötig, wenn eine Karte nicht von selbst erkannt wird, zum Beispiel weil sie nicht in deiner Deckliste steht.</p>
   <form id="kartenform"><label>Kartenname<input id="welche" list="decknamen" autocomplete="off"></label><datalist id="decknamen"></datalist><p id="welcheinfo" role="status"></p>

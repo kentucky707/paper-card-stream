@@ -6,7 +6,7 @@
 .auflage .anzahl{position:absolute;right:-5%;top:-4%;background:var(--akzent);color:var(--auf);font-weight:750;border-radius:99px;padding:2px 8px;font-size:clamp(12px,18cqw,20px);line-height:1.2;box-shadow:0 1px 4px #000a}
 .karte.token{box-shadow:0 0 0 2px var(--akzent),0 2px 8px #0009}
 .eigentoken{position:absolute;padding:0;border:0;min-height:0;background:none;cursor:grab;touch-action:none}.eigentoken:active{cursor:grabbing}.eigentoken .karte{left:50%;top:50%;pointer-events:none;transition:none}
-.fund.still{border-style:solid;border-color:#f8ecdc99;border-width:1.5px}.fund.still:hover{border-color:var(--akzent)}
+.fund.still{border-style:solid;border-color:color-mix(in srgb,var(--text) 55%,transparent);border-width:1.5px}.fund.still:hover{border-color:var(--akzent)}
 .spielermarken{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
 #tokendialog,#markendialog{max-width:640px;max-height:calc(100dvh - 24px);overflow:auto}#markendialog h3{margin:18px 0 8px}#markendialog>button,#tokendialog>button{margin-top:16px;width:100%}
 .tokensuche{display:flex;gap:8px;align-items:end;margin-top:14px}.tokensuche>:first-child{flex:1}.tokensuche input{width:100%}.tokensuche label:nth-child(2){width:96px}
@@ -19,20 +19,20 @@
 .marke.wuerfel{border-radius:calc(var(--marke,24px)*.24)}.marken.eng .wuerfel i{display:none}.marke.unsicher{border-style:dashed;background:var(--warn)}
 .wuerfelzeile{display:flex;flex-wrap:wrap;gap:6px;align-items:end;margin-bottom:12px}.wuerfelzeile input{width:84px}.wuerfelzeile button{min-height:44px;padding:4px 9px}.wuerfelzeile button[aria-pressed=true]{outline:3px solid var(--akzent);outline-offset:-1px}.wuerfelzeile .marke{--marke:26px}.wuerfelzeile p{flex-basis:100%;margin:0}
 /* Markierung beim Zeigen: bleibt stehen, bis sie weggenommen wird */
-.zeiger{position:absolute;z-index:22;border:4px solid var(--warn);border-radius:9px;box-shadow:0 0 0 2px #0009,0 0 16px 3px #ffcf5c99;pointer-events:none;animation:zeiger .35s ease-out}.zeiger.kreis{border-radius:50%}@keyframes zeiger{from{transform:scale(1.5);opacity:0}}
+.zeiger{position:absolute;z-index:22;border:4px solid var(--warn);border-radius:9px;box-shadow:0 0 0 2px #0009,0 0 16px 3px color-mix(in srgb,var(--warn) 60%,transparent);pointer-events:none;animation:zeiger .35s ease-out}.zeiger.kreis{border-radius:50%}@keyframes zeiger{from{transform:scale(1.5);opacity:0}}
 @media(prefers-reduced-motion:reduce){.zeiger{animation:none}}
 .fund .auflage b{position:static;transform:none;background:none;max-width:none;width:auto;font-size:inherit;line-height:1;padding:0 2px}
 #rahmen .marke svg{position:static;width:calc(var(--marke,24px) - 5px);height:calc(var(--marke,24px) - 5px)}
 /* Auswahl mehrerer Karten, Tastenübersicht und große Karte */
 .gewaehlt{outline:4px solid var(--akzent);outline-offset:2px;border-radius:8px}
-#wahlleiste{position:fixed;left:50%;bottom:12px;z-index:27;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;width:max-content;max-width:calc(100vw - 16px);padding:8px 12px;border-radius:14px;background:#2b0c12f5;border:1px solid var(--linie);box-shadow:0 6px 24px #000a}#wahlleiste[hidden]{display:none}#wahlleiste button{min-height:40px;padding:4px 12px;font-size:15px}
+#wahlleiste{position:fixed;left:50%;bottom:12px;z-index:27;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;width:max-content;max-width:calc(100vw - 16px);padding:8px 12px;border-radius:14px;background:var(--schleier);border:1px solid var(--linie);box-shadow:0 6px 24px #000a}#wahlleiste[hidden]{display:none}#wahlleiste button{min-height:40px;padding:4px 12px;font-size:15px}
 #tastendialog dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:14px 0}#tastendialog dd{margin:0}#tastendialog kbd{display:inline-block;min-width:30px;padding:2px 8px;text-align:center;white-space:pre;font:650 15px/1.4 inherit;border:1px solid var(--linie);border-bottom-width:3px;border-radius:6px}
-#fokus{position:fixed;z-index:29;pointer-events:none;display:grid;gap:8px;justify-items:center;padding:10px;border-radius:18px;background:#2b0c12f5;border:1px solid var(--linie);box-shadow:0 10px 40px #000c;width:min(340px,62vw)}#fokus[hidden]{display:none}#fokus.beide{border:3px solid var(--warn);width:min(400px,70vw)}
+#fokus{position:fixed;z-index:29;pointer-events:none;display:grid;gap:8px;justify-items:center;padding:10px;border-radius:18px;background:var(--schleier);border:1px solid var(--linie);box-shadow:0 10px 40px #000c;width:min(340px,62vw)}#fokus[hidden]{display:none}#fokus.beide{border:3px solid var(--warn);width:min(400px,70vw)}
 #fokus img{display:block;max-width:100%;max-height:min(560px,calc(100dvh - 130px));border-radius:4.5%/3.3%}#fokus strong{font-size:18px;color:var(--warn)}#fokus small{font-size:13px;color:var(--leise);text-align:center}#fokus .marken{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;align-items:center;--marke:30px}
-#fokus .ohnebild{display:grid;place-content:center;gap:12px;width:100%;aspect-ratio:63/88;text-align:center;font-size:24px;border-radius:14px;background:#4a1a23;overflow-wrap:anywhere}
-.fokusrahmen{position:absolute;z-index:23;pointer-events:none;border:5px solid var(--warn);border-radius:11px;box-shadow:0 0 0 3px #0009,0 0 30px 8px #ffcf5cbb}.fokusrahmen[hidden]{display:none}
+#fokus .ohnebild{display:grid;place-content:center;gap:12px;width:100%;aspect-ratio:63/88;text-align:center;font-size:24px;border-radius:14px;background:var(--feld);overflow-wrap:anywhere}
+.fokusrahmen{position:absolute;z-index:23;pointer-events:none;border:5px solid var(--warn);border-radius:11px;box-shadow:0 0 0 3px #0009,0 0 30px 8px color-mix(in srgb,var(--warn) 70%,transparent)}.fokusrahmen[hidden]{display:none}
 #flaeche,#flaeche *{-webkit-touch-callout:none}
 /* Rechtsklick auf dem Spielfeld */
 #feldmenue{position:fixed;margin:0;padding:12px;width:min(400px,calc(100vw - 16px));max-height:min(620px,calc(100dvh - 16px));overflow:auto}#feldmenue::backdrop{background:#0003}#feldmenue h3{margin:12px 0 6px}#feldmenue>h3:first-child,#feldmenue>form:first-child{margin-top:0}
 #feldmenue>button{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;min-height:40px;padding:4px 10px;margin-top:4px;text-align:left;font-size:15px}#feldmenue kbd{padding:1px 8px;font-size:13px;border:1px solid var(--linie);border-radius:6px;color:var(--leise);white-space:nowrap}
-#feldmenue .tokenliste{grid-template-columns:repeat(4,1fr);gap:6px;max-height:300px}#feldmenue .tokenliste button{font-size:12px}.tokenliste button>i{aspect-ratio:488/680;border-radius:6px;background:#4a1a23}#feldmenue .tokensuche input{min-width:0}
+#feldmenue .tokenliste{grid-template-columns:repeat(4,1fr);gap:6px;max-height:300px}#feldmenue .tokenliste button{font-size:12px}.tokenliste button>i{aspect-ratio:488/680;border-radius:6px;background:var(--feld)}#feldmenue .tokensuche input{min-width:0}
