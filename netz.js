@@ -1,9 +1,9 @@
 // Verbindung über WebRTC. Ein Raum hat zwei Tische (Platz 1 und 2) und je eine Handykamera.
-// Handykamera -> beide Tische (Bild). Tisch 2 -> Tisch 1 (Spielstand). Sprache geht in beide Richtungen.
+// Handykamera -> beide Tische (Bild). Tisch 2 -> Tisch 1 (Spielstand). Sprache und Webcam (Videochat) gehen in beide Richtungen.
 const PRAEFIX = 'papiertisch-';
 class Netz {
   constructor({ code, platz, rolle, on }) {
-    Object.assign(this, { code, platz, rolle, on, links: {}, medien: {}, empfang: {}, zu: false });
+    Object.assign(this, { code, platz, rolle, on, links: {}, medien: {}, empfang: {}, pausiert: {}, zu: false });
     this.id = this.name(platz, rolle);
     this.ziele = rolle === 'kamera' ? [this.name(1), this.name(2)] : platz === 2 ? [this.name(1)] : [];
     this.verbinde();
@@ -18,7 +18,7 @@ class Netz {
     p.on('call', a => {
       if (!this.erlaubt(a.peer)) return a.close();
       a.answer();
-      const art = a.metadata?.art === 'ton' ? 'ton' : 'matte'; this.empfang[`${a.peer} ${art}`] = a;
+      const art = ['ton', 'gesicht'].includes(a.metadata?.art) ? a.metadata.art : 'matte'; this.empfang[`${a.peer} ${art}`] = a;
       // Aktualität geht vor Gleichmaß: keine Bilder auf Vorrat halten
       a.on('stream', s => { if (art === 'matte') for (const r of a.peerConnection?.getReceivers() || []) { try { r.jitterBufferTarget = 0; } catch { } try { r.playoutDelayHint = 0; } catch { } } this.on.stream(this.wer(a.peer), art, s); });
     });
@@ -47,7 +47,7 @@ class Netz {
     if (!this.peer?.open) return;
     const t = Date.now();
     for (const c of Object.values(this.links)) {
-      if (c.open) { try { c.send({ t: 'hb' }); } catch { } }
+      if (c.open) { try { c.send({ t: 'hb' }); } catch { } for (const art in this.medien) if (!c.rufe?.[art]) this.rufe(c.peer, art); }
       if (t - c.gehoert > 12000) { this.trenne(c); c.close(); }
     }
     for (const z of this.ziele) if (!this.links[z]) this.annehmen(this.peer.connect(z, { reliable: true }));
@@ -57,18 +57,21 @@ class Netz {
     this.medien[art] = { stream, nur };
     for (const id in this.links) if (this.links[id].open) this.rufe(id, art);
   }
-  stoppe(art) { delete this.medien[art]; for (const c of Object.values(this.links)) c.rufe?.[art]?.close(); }
+  stoppe(art) { delete this.medien[art]; for (const c of Object.values(this.links)) if (c.rufe?.[art]) { c.rufe[art].close(); delete c.rufe[art]; } }
+  // Blendet das Gegenüber das Bild aus, wird es gar nicht erst gesendet.
+  pause(art, ja) { if (!!this.pausiert[art] === ja) return; this.pausiert[art] = ja; for (const c of Object.values(this.links)) c.rufe?.[art]?.stelle?.(); }
   rufe(id, art) {
     const { stream, nur } = this.medien[art], link = this.links[id];
     if (!nur(this.wer(id))) return;
     link.rufe ||= {}; link.rufe[art]?.close();
     const a = link.rufe[art] = this.peer.call(id, stream, { metadata: { art } });
-    if (art !== 'matte' || !a) return;
+    if (art === 'ton' || !a) return;
     // Der eigene Tisch braucht das scharfe Bild für die Kartenerkennung, dem Gegner genügt weniger. Lieber weniger Bilder als alte.
-    const eigen = this.wer(id).platz === this.platz, setze = async () => {
+    // Das Gesicht im Videochat bekommt nur einen Bruchteil davon.
+    const eigen = this.wer(id).platz === this.platz, setze = a.stelle = async () => {
       for (const s of a.peerConnection?.getSenders() || []) if (s.track?.kind === 'video') {
-        const p = s.getParameters(); p.degradationPreference = 'maintain-resolution';
-        for (const e of p.encodings || []) Object.assign(e, { maxBitrate: eigen ? 4e6 : 2e6, maxFramerate: eigen ? 15 : 12 }, eigen ? {} : { scaleResolutionDownBy: 1.5 });
+        const p = s.getParameters(); p.degradationPreference = art === 'gesicht' ? 'maintain-framerate' : 'maintain-resolution';
+        for (const e of p.encodings || []) Object.assign(e, art === 'gesicht' ? { active: !this.pausiert.gesicht, maxBitrate: 2e5, maxFramerate: 15 } : { maxBitrate: eigen ? 4e6 : 2e6, maxFramerate: eigen ? 15 : 12, ...(eigen ? {} : { scaleResolutionDownBy: 1.5 }) });
         try { await s.setParameters(p); } catch { }
       }
     };
