@@ -20,6 +20,16 @@ function aehnlich(a, b, maske) {
   }
   return sum / 3;
 }
+// Jedes Farbfeld nur mit seiner Umgebung vergleichen: Glanz und Schatten ändern Flächen, aber kaum die Zeichnung darin.
+function lokal(m) {
+  const { b, h } = RASTER, R = 2, o = new Float32Array(ZELLEN * 3);
+  for (let k = 0; k < 3; k++) for (let y = 0; y < h; y++) for (let x = 0; x < b; x++) {
+    const y1 = Math.min(h - 1, y + R), x0 = Math.max(0, x - R), x1 = Math.min(b - 1, x + R); let n = 0, s = 0, q = 0;
+    for (let j = Math.max(0, y - R); j <= y1; j++) for (let i = x0; i <= x1; i++) { const a = m[(j * b + i) * 3 + k]; n++; s += a; q += a * a; }
+    const mw = s / n; o[(y * b + x) * 3 + k] = (m[(y * b + x) * 3 + k] - mw) / (Math.sqrt(Math.max(0, q / n - mw * mw)) + 12) * 30;
+  }
+  return o;
+}
 // Standardländer gibt es mit Hunderten Bildern, das große Manasymbol unten bleibt aber gleich.
 const LAND = /^(Snow-Covered )?(Plains|Island|Swamp|Mountain|Forest|Wastes)$/;
 const SYMBOL = Uint8Array.from({ length: ZELLEN }, (_, i) => { const x = i % RASTER.b, y = (i / RASTER.b) | 0; return y >= 17 && y < 26 && x >= 2 && x < 18 ? 1 : 0; });
@@ -78,6 +88,7 @@ class Erkenner {
     this.kopie = document.createElement('canvas'); this.ctx = this.kopie.getContext('2d', { willReadFrequently: true });
     this.vorlagen = [];                         // { name, img, m: Uint8Array }
     this.symbole = {};                          // Standardland -> mittleres Merkmal
+    this.frist = 280;
     this.fort = [];                             // kürzlich verschwundene Karten, falls sie wieder auftauchen
     this.spuren = []; this.rest = []; this.restAlt = []; this.nr = 0; this.ebene = 0; this.leer = null; this.vorher = null; this.gestoert = 0;
     this.anteil = null; this.anteilStimmen = {}; // wie viel vom Umriss die Karte in dieser Hülle ausfüllt
@@ -252,15 +263,15 @@ class Erkenner {
   bestimme(q, frei, a = 1) {
     const kand = [], lagen = [q, kopfueber(q)], [mx, my] = mitteVon(q);
     for (const l of [0, 1]) {
-      const e = this.merkmal(lagen[l], frei, a); if (e.sicht < 0.4) return null;
-      for (const v of this.vorlagen) kand.push({ v, l, q: lagen[l], p: aehnlich(e.m, v.m, e.maske), sicht: e.sicht });
+      const e = this.merkmal(lagen[l], frei, a); if (e.sicht < 0.4) return null; const f = lokal(e.m);
+      for (const v of this.vorlagen) kand.push({ v, l, q: lagen[l], p: aehnlich(f, v.l ||= lokal(v.m), e.maske), sicht: e.sicht });
     }
     kand.sort((x, y) => y.p - x.p); const namen = new Set(), top = [];
     for (const k of kand) { if (namen.has(k.v.name)) continue; namen.add(k.v.name); top.push(k); if (top.length === 5) break; }
     // Feinausrichtung nur für die besten Kandidaten
     for (const [dx, dy, dw] of [[2, 0, 0], [-2, 0, 0], [0, 2, 0], [0, -2, 0], [0, 0, 0.03], [0, 0, -0.03], [1.5, 1.5, 0], [-1.5, -1.5, 0], [1.5, -1.5, 0], [-1.5, 1.5, 0]]) {
       const zu = [], c = Math.cos(dw), s = Math.sin(dw);
-      for (const k of top) { const n = lagen[k.l].map(([x, y]) => [mx + dx + (x - mx) * c - (y - my) * s, my + dy + (x - mx) * s + (y - my) * c]), e = zu[k.l] ||= this.merkmal(n, frei, a), p = aehnlich(e.m, k.v.m, e.maske); if (p > k.p) { k.p = p; k.q = n; } }
+      for (const k of top) { const n = lagen[k.l].map(([x, y]) => [mx + dx + (x - mx) * c - (y - my) * s, my + dy + (x - mx) * s + (y - my) * c]), e = zu[k.l] ||= (z => ({ f: lokal(z.m), maske: z.maske }))(this.merkmal(n, frei, a)), p = aehnlich(e.f, k.v.l, e.maske); if (p > k.p) { k.p = p; k.q = n; } }
     }
     top.sort((x, y) => y.p - x.p);
     return top[0] && { ...top[0], anteil: a, abstand: top[0].p - (top[1]?.p ?? 0) };
@@ -275,11 +286,21 @@ class Erkenner {
     }
     if (!this.sicher(best)) {
       const l = this.bestimmeLand(q); if (l) return l;
-      // Umriss etwas verdreht, weil eine Ecke verdeckt ist oder an einer Nachbarkarte liegt?
-      const [mx, my] = mitteVon(q); for (const dw of [0.07, -0.07, 0.14, -0.14]) { const c = Math.cos(dw), s = Math.sin(dw), t = this.bestimme(q.map(([x, y]) => [mx + (x - mx) * c - (y - my) * s, my + (x - mx) * s + (y - my) * c]), null, this.anteil || 0.94); if (this.sicher(t) && t.p > Math.max(0.74, best.p) && t.abstand > 0.2) best = { ...t, neueLage: true }; }
+      // Klarer Favorit, aber der Umriss passt schlecht, etwa weil eine Ecke verdeckt ist oder eine Nachbarkarte anliegt? Ecken nachziehen und neu vergleichen.
+      const [mx, my] = mitteVon(q); let nah = best; for (const dw of [0.1, -0.1]) { const c = Math.cos(dw), s = Math.sin(dw), t = this.bestimme(q.map(([x, y]) => [mx + (x - mx) * c - (y - my) * s, my + (x - mx) * s + (y - my) * c]), null, this.anteil || 0.94); if (t && t.p > (nah?.p ?? 0)) nah = t; }
+      if (nah && nah.p > 0.4 && nah.abstand > 0.12) { const t = this.bestimme(this.nachziehen(nah), null, nah.anteil); if (this.sicher(t) && t.v.name === nah.v.name && t.abstand > 0.2) best = { ...t, neueLage: true }; }
     }
     if (this.sicher(best) && !this.anteil) { const n = this.anteilStimmen[best.anteil] = (this.anteilStimmen[best.anteil] || 0) + 1; if (n >= 3) this.anteil = best.anteil; }
     return best;
+  }
+  nachziehen({ q, v, anteil }) {
+    let best = -1; const wert = n => aehnlich(lokal(this.merkmal(n, null, anteil).m), v.l), nimm = n => { const p = wert(n); if (p > best) { best = p; q = n; } }; nimm(q);
+    for (const r of [4, 2, 1]) for (let mal = 0; mal < 2; mal++) {
+      for (const [x, y] of [[r, 0], [-r, 0], [0, r], [0, -r]]) nimm(q.map(a => [a[0] + x, a[1] + y]));
+      for (let i = 0; i < 4; i++) for (const [x, y] of [[r, 0], [-r, 0], [0, r], [0, -r]]) nimm(q.map((a, j) => j === i ? [a[0] + x, a[1] + y] : a)); // Ecke
+      for (let i = 0; i < 4; i++) for (const [x, y] of [[r, 0], [-r, 0], [0, r], [0, -r]]) nimm(q.map((a, j) => j === i || j === (i + 1) % 4 ? [a[0] + x, a[1] + y] : a)); // Kante
+    }
+    return q;
   }
   // Standardland am großen Manasymbol erkennen, egal welche Illustration.
   bestimmeLand(q) {
@@ -294,7 +315,7 @@ class Erkenner {
     return v && b.p > (blass ? 0.82 : 0.7) && b.p - z.p > (blass ? 0.2 : 0.12) ? { v, q: b.q, p: Math.max(0.82, b.p), abstand: 0.2, sicht: 1, anteil: b.a, land: true } : null;
   }
   // Teilweise verdeckte Karten müssen deutlicher passen als frei liegende.
-  sicher(t) { return !!t && (t.sicht < 0.9 ? t.p > 0.78 && t.abstand > 0.15 : t.p > 0.7 && t.abstand > 0.12 || t.p > 0.85 && t.abstand > 0.04); }
+  sicher(t) { return !!t && (t.sicht < 0.9 ? t.p > 0.68 && t.abstand > 0.2 : t.p > 0.63 && t.abstand > 0.17 || t.p > 0.8 && t.abstand > 0.1); }
   // Einfarbige Fläche in Kartengröße: Rückseite einer Hülle.
   einfarbig(m) {
     let s = 0, q = 0, n = 0; for (let r = 4; r < RASTER.h - 4; r++) for (let c = 3; c < RASTER.b - 3; c++) { const i = (r * RASTER.b + c) * 3, g = (m[i] + m[i + 1] + m[i + 2]) / 3; s += g; q += g * g; n++; }
@@ -419,9 +440,12 @@ class Erkenner {
     const gelegt = spuren.slice(bleibt.length);
     for (const a of weg) if ((a.fehlt ||= Date.now()) > Date.now() - (this.merkmal(a.q, m).sicht > 0.5 ? 20000 : 700) && !gelegt.some(s => Math.hypot(s.x - a.x, s.y - a.y) < 30)) spuren.push(a); else if (a.name && !a.verdeckt) this.fort.push(Object.assign(a, { seit: Date.now() }));
     // 3. Namen bestimmen, bis genug Durchgänge übereinstimmen. Danach bleibt der Name, solange die Karte liegt.
-    for (const s of spuren) {
+    // Höchstens gut eine Viertelsekunde am Stück rechnen, der Rest folgt im nächsten Durchgang: so bleibt die Seite bedienbar.
+    const ende = performance.now() + this.frist;
+    for (const s of spuren.slice().sort((a, b) => (a.versuche || 0) - (b.versuche || 0))) {
       if (s.fest || s.fehlt || !s.frei && !s.t) { s.t = null; continue; }
       if (s.bekannt !== this.vorlagen.length) { s.bekannt = this.vorlagen.length; s.versuche = 0; }
+      if (!s.t && performance.now() > ende) continue;
       if (!s.t && (s.versuche = (s.versuche || 0) + 1) > 6 && this.runde % 4) continue; // bleibt sie unbekannt, seltener prüfen
       const t = s.t || this.bestimmeFrei(s.q); s.t = null; if (t?.neueLage) { this.setze(s, t.q); this.aussehen(s, m); } const ok = this.sicher(t);
       if (ok) {
