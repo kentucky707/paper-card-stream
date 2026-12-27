@@ -338,6 +338,11 @@ class Erkenner {
     return top[0] && { ...top[0], anteil: a, abstand: top[0].p - (top[1]?.p ?? 0) };
   }
   // Frei liegende Karte: Hüllenrand mitprüfen. Gleiche Hüllen im Deck: der gefundene Anteil gilt danach zuerst.
+  // Liegt genau auf der Karte jetzt eine andere, wie auf dem Friedhof? Rahmen und Textfeld ähneln sich, das sieht sonst wie halb verdeckt aus.
+  ersetzt(s) {
+    if (s.verdeckt || !this.vorlagen.length || (s.teils = (s.teils || 0) + 1) > 6 && s.teils % 8) return false;
+    const t = this.bestimme(s.q, null, this.anteil || 0.94); return !!t && t.v.name !== s.name && t.p > 0.68 && t.abstand > 0.2;
+  }
   bestimmeFrei(q) {
     let best = null; const klein = abstandVon(q[0], q[1]) < 60 ? [1.07] : []; // schwarzer Kartenrand auf dunklem Tisch: Umriss ist zu klein
     for (const a of [...new Set([...(this.anteil ? [this.anteil] : []), ...ANTEILE, ...klein])]) {
@@ -455,8 +460,8 @@ class Erkenner {
         const p = aehnlich(l.m, s.m, s.zellen); if (p > 0.92) l.anteil = 1, l.zellen = null;
         else { const d = this.gedreht(s, p, bleibt); if (d) { this.setze(s, d); s.fehlt = 0; s.frei = true; this.raeume(offen, s.q, 3); bleibt.push(s); continue; } }
       }
-      if (l.anteil >= 0.72) { s.fehlt = 0; for (let i = 0; i < ZELLEN; i++) if (!l.zellen || l.zellen[i]) for (let c = i * 3; c < i * 3 + 3; c++) s.m[c] = l.m[c]; this.raeume(offen, s.q, 3); s.frei = true; bleibt.push(s); }
-      else if (l.anteil >= 0.22 && s.name && l.sicht > 0.3) { s.fehlt = 0; this.raeume(offen, s.q, 2, l.zellen); s.frei = false; bleibt.push(s); }
+      if (l.anteil >= 0.72) { s.fehlt = 0; s.teils = 0; for (let i = 0; i < ZELLEN; i++) if (!l.zellen || l.zellen[i]) for (let c = i * 3; c < i * 3 + 3; c++) s.m[c] = l.m[c]; this.raeume(offen, s.q, 3); s.frei = true; bleibt.push(s); }
+      else if (l.anteil >= 0.22 && s.name && l.sicht > 0.3 && !this.ersetzt(s)) { s.fehlt = 0; this.raeume(offen, s.q, 2, l.zellen); s.frei = false; bleibt.push(s); }
       else weg.push(s);
     }
     for (const s of bleibt) if (s.umriss) this.raeume(offen, s.umriss, 4);
