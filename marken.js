@@ -73,7 +73,7 @@ function auflage(k, b) {
   const e = el('div', { className: 'auflage' }); e.style.setProperty('--marke', `${Math.round(Math.min(30, Math.max(15, b * 0.3)))}px`);
   if (k.token && !k.img) e.append(el('strong', { textContent: k.name }), ...(k.wert ? [el('em', { textContent: k.wert })] : []));
   if (k.n > 1) e.append(el('span', { className: 'anzahl', textContent: `×${k.n}` }));
-  if (k.m?.length) e.append(el('div', { className: 'marken' }, ...chips(k.m, 6)));
+  if (k.m?.length) e.append(el('div', { className: `marken${b < 60 ? ' eng' : ''}` }, ...chips(k.m, 6)));
   return e;
 }
 

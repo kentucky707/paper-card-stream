@@ -179,6 +179,8 @@ class Suche {
     this.bild.zeichne(video, eckenZuH(er.ecken), [{ r: [x0 / er.mass.b, y0 / er.mass.h, b / FEIN / er.mass.b, h / FEIN / er.mass.h], d: [0, 0, b, h] }]);
     const c = this.kopie.getContext('2d', { willReadFrequently: true }); c.drawImage(this.leinwand, 0, 0); return lies(new Ausschnitt(c.getImageData(0, 0, b, h).data, b, b, h, 0, 0, x0, y0));
   }
+  // Nach dem Abräumen: was noch auf den Karten liegt, neu lesen und noch einmal melden
+  neu() { for (const k of this.karten.values()) { k.gemeldet = false; k.zuletzt = null; } }
   // „Das ist kein Würfel“: So sieht die Karte ab jetzt normal aus.
   vergiss(er, id) { const k = this.karten.get(id), s = er.spuren.find(s => s.id === id); if (k && s) { k.sauber = er.merkmal(s.q).m; k.muster = [...(k.muster || []), ...k.liste.map(w => [w.u, w.v])]; k.liste = []; k.zuletzt = null; } }
 }

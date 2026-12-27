@@ -464,7 +464,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       return;
     }
     if (S.eigen === 'marken') {
-      let sicher = false; const weg = knopf('Alles abräumen', null, () => { if (!sicher) { sicher = true; weg.textContent = 'Wirklich alles abräumen?'; return; } marken.raeumeAb(); werkzeug(); });
+      let sicher = false; const weg = knopf('Alles abräumen', null, () => { if (!sicher) { sicher = true; weg.textContent = 'Wirklich alles abräumen?'; return; } marken.raeumeAb(); wuerfel.neu(); werkzeug(); });
       return W.replaceChildren(Object.assign(knopf('Token auflegen', null, () => marken.token()), { className: 'haupt' }), knopf('Counter auf mich', null, marken.menueSpieler), knopf('Tokens enttappen', null, marken.enttappe), knopf('Rückgängig', null, marken.zurueck), weg, vorschauknopf(), knopf('Tastenkürzel', null, marken.hilfe), el('span', { className: 'hinweis', textContent: 'Tippe eine Karte oder ein Token an, um Counter aufzulegen. Schneller geht es mit der Maus darüber und einer Taste: T tappen, + Counter, K Kopie.' }));
     }
     const teil = [knopf('1. Feld', S.eigen === 'ecken', neu(() => S.eigen = 'ecken')), knopf('2. Zonen', S.eigen === 'zonen', neu(() => S.eigen = 'zonen')), knopf('3. Karten', S.eigen === 'karten', neu(() => S.eigen = 'karten')), el('span', { className: 'abstand' })];
@@ -710,7 +710,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   function neuePartie() {
     clearTimeout(partieUhr); gefragtSeit = 0; partieknopf(); for (const wer of ['ich', 'du']) vergiss(wer);
     for (const p of [ich, du]) if (p) Object.assign(p, { leben: MODI[ich.modus].leben, gift: 0, kommandeur: 0 });
-    marken.waehleAb(); marken.raeumeAb(); marken.vergissSchritte(); markiere('gegner', null); markiere('eigen', null);
+    marken.waehleAb(); marken.raeumeAb(); wuerfel.neu(); marken.vergissSchritte(); markiere('gegner', null); markiere('eigen', null);
     const erster = 3 - zug.erster; notiz('Nächste Partie'); setzeZug({ platz: erster, nr: zug.nr + 1, start: true, erster }); // wer eben nicht begonnen hat, beginnt jetzt
     melde(); anzeigen(); werkzeug();
   }
