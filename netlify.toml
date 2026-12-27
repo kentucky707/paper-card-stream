@@ -1,3 +1,9 @@
 # Statische Seite: kein Build, der Hauptordner wird direkt veröffentlicht.
 [build]
   publish = "."
+
+# Nach jeder Veröffentlichung sofort die neue Version zeigen, auch in wiederhergestellten Tabs am Handy.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "no-store"
