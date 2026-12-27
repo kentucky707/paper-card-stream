@@ -91,7 +91,7 @@ class Erkenner {
     this.symbole = {};                          // Standardland -> mittleres Merkmal
     this.frist = 280;
     this.fort = [];                             // kürzlich verschwundene Karten, falls sie wieder auftauchen
-    this.spuren = []; this.rest = []; this.restAlt = []; this.nr = 0; this.ebene = 0; this.leer = null; this.vorher = null; this.gestoert = 0;
+    this.spuren = []; this.rest = []; this.restAlt = []; this.nr = Date.now() % 1e9; /* nach dem Neuladen keine alten Kennungen vergeben, sonst springen Markierung und Foto beim Gegenüber auf eine andere Karte */ this.ebene = 0; this.leer = null; this.vorher = null; this.gestoert = 0;
     this.anteil = null; this.anteilStimmen = {}; // wie viel vom Umriss die Karte in dieser Hülle ausfüllt
   }
   // Entzerrtes Bild des Feldes mit 2 Bildpunkten je Millimeter

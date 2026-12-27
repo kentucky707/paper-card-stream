@@ -302,6 +302,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     if (!teile.length || v.readyState < 2) { if (!teile.length) bild.zeichne(null); }
     else if (digital) bild.zeichne(null);
     else bild.zeichne(v, roh() ? eckenZuH(gedreht(GANZES_BILD, ich.dreh)) : eckenZuH(p.ecken), (S.sicht === 'gegner' && S.art === 'digital' ? [] : teile).map(t => ({ r: t.r, d: t.d.map(n => n * dpr) })), { ...fein, hell: S.sicht === 'gegner' ? S.hell : 1, dreh: S.dreh && S.sicht === 'gegner' });
+    $('lupe').querySelector('canvas').hidden = !S.lupe; // nur eine nachgeschlagene Karte: kein leeres Lupenfeld darüber
     if (S.lupe) {
       const lv = video[S.lupe.sicht], lp = S.lupe.sicht === 'gegner' ? du : ich;
       if (lv.readyState >= 2 && lp) { const w = 96 / lp.mass.b, h = 96 / lp.mass.h; lupenbild.zeichne(lv, eckenZuH(lp.ecken), [{ r: [S.lupe.x - w / 2, S.lupe.y - h / 2, w, h], d: [0, 0, 640, 640] }], { ...fein, dreh: S.lupe.dreh }); }
@@ -574,7 +575,8 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       const a = await fetch('https://api.scryfall.com/cards/named?fuzzy=' + encodeURIComponent(n)), k = await a.json();
       const u = k.image_uris?.normal || k.card_faces?.[0]?.image_uris?.normal;
       if (!a.ok || !/^https:\/\/[a-z.]*scryfall\.io\//.test(u || '')) { $('suchinfo').textContent = 'Keine eindeutige Karte gefunden.'; return; }
-      $('kartenbild').src = u; $('kartenbild').alt = k.name; $('kartenbild').hidden = false; $('suchinfo').textContent = `${k.name}. Quelle: Scryfall`; return k.name;
+      const b = $('kartenbild'); b.onload = () => { b.onload = null; b.scrollIntoView({ block: 'end' }); }; // sonst landet eine gezeigte Karte unbemerkt unter dem Bildrand
+      b.src = u; b.alt = k.name; b.hidden = false; $('suchinfo').textContent = `${k.name}. Quelle: Scryfall`; return k.name;
     } catch { $('suchinfo').textContent = 'Die Kartensuche ist hier gerade nicht erreichbar.'; }
   }
   $('suche').onsubmit = async e => { e.preventDefault(); const n = await zeigeKarte($('kartenname').value); if (n) netz?.daten({ t: 'karte', name: n }); };

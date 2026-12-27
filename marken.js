@@ -88,8 +88,8 @@ async function sucheTokens(q) {
   const alle = einmalig((a?.data || []).flatMap(seitenAls)), gut = alle.filter(passt);
   return (gut.length ? gut : alle).sort((a, b) => rang(a) - rang(b)).slice(0, 40);
 }
-let deckIds = [], deckTokens = null; // die Liste kommt aus karten.js, die Bilder erst beim ersten Öffnen
-document.addEventListener('decktokens', e => { deckIds = e.detail; deckTokens = null; });
+let deckIds = [], deckTokens = null, deckGeladen = false; // die Liste kommt aus karten.js, die Bilder erst beim ersten Öffnen
+document.addEventListener('decktokens', e => { deckIds = e.detail; deckTokens = null; deckGeladen = true; });
 
 /* ---------- Dialoge ---------- */
 const dialog = (id, name, ...k) => { const d = el('dialog', { id }, ...k); d.setAttribute('aria-label', name); d.addEventListener('click', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); } }); document.body.append(d); return d; };
@@ -149,7 +149,7 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
   const zeigeTreffer = l => treffer.replaceChildren(...l.map(t => { const bild = el('img', { src: t.klein, alt: '', loading: 'lazy' }), k = el('button', { type: 'button', title: [t.typ, t.regel].filter(Boolean).join('\n'), onclick: () => { lege(t, wieViele()); waehler.close(); } }, bild, el('span', { textContent: `${t.name}${t.wert ? ` ${t.wert}` : ''}` })); return k; }));
   let lauf = 0;
   async function lade(f, leer) { const n = ++lauf; info.textContent = 'Suche …'; treffer.replaceChildren(); let l; try { l = await f(); } catch { if (n === lauf) info.textContent = 'Scryfall ist gerade nicht erreichbar. Ein eigenes Token geht trotzdem.'; return; } if (n !== lauf) return; info.textContent = l.length ? 'Antippen legt das Token auf dein Feld. Bilder: Scryfall.' : leer; zeigeTreffer(l); }
-  const zeigeDeck = () => lade(async () => { if (!deckTokens) { const ids = deckIds, a = ids.length ? await frage('/cards/collection', { identifiers: ids.map(id => ({ id })) }) : { data: [] }; if (!a) throw 0; const l = einmalig(a.data.flatMap(seitenAls)); if (ids !== deckIds) return l; deckTokens = l; } return deckTokens; }, deckIds.length ? 'Zu deinem Deck sind keine Tokens hinterlegt. Such oben danach.' : 'Mit geladenem Deck stehen hier gleich die passenden Tokens. Bis dahin such oben danach.');
+  const zeigeDeck = () => lade(async () => { if (!deckTokens) { const ids = deckIds, a = ids.length ? await frage('/cards/collection', { identifiers: ids.map(id => ({ id })) }) : { data: [] }; if (!a) throw 0; const l = einmalig(a.data.flatMap(seitenAls)); if (ids !== deckIds) return l; deckTokens = l; } return deckTokens; }, deckGeladen ? 'Zu deinem Deck sind keine Tokens hinterlegt. Such oben danach.' : 'Mit geladenem Deck stehen hier gleich die passenden Tokens. Bis dahin such oben danach.');
   const los = q => { suche.value = q; if (q.trim()) lade(() => sucheTokens(q), 'Kein Token gefunden. Versuch den englischen Namen.'); else zeigeDeck(); };
   const suchform = el('form', { className: 'tokensuche', onsubmit: e => { e.preventDefault(); los(suche.value); } }, el('label', {}, 'Token suchen', suche), el('label', {}, 'Anzahl', anzahl), el('button', { textContent: 'Suchen' }));
   document.getElementById('tokendialog')?.remove(); document.getElementById('markendialog')?.remove();
