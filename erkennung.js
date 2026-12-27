@@ -3,6 +3,7 @@
 const KARTE = { b: 63, h: 88 };
 const RASTER = { b: 20, h: 28 };              // Merkmal: 20 x 28 Farbfelder je Karte
 const ZELLEN = RASTER.b * RASTER.h;
+const ANTEILE = [1, 0.94, 0.89];                // Karte im Umriss: ohne Hülle, dünner Rand, breiter farbiger Hüllenrand
 const inKunst = i => { const x = i % RASTER.b, y = (i / RASTER.b) | 0; return y >= 3 && y < 15 && x >= 2 && x < 18; };
 const GEWICHT = Float32Array.from({ length: ZELLEN }, (_, i) => inKunst(i) ? 1 : 0.12);
 
@@ -19,6 +20,8 @@ function aehnlich(a, b, maske) {
   }
   return sum / 3;
 }
+// Ohne erkannte Karte ist die Leserichtung offen: aufrecht oder nach rechts getappt annehmen, nie auf dem Kopf.
+const aufrecht = w => { w = Math.atan2(Math.sin(w), Math.cos(w)); return w <= -Math.PI / 3 ? w + Math.PI : w > Math.PI * 2 / 3 ? w - Math.PI : w; };
 // Merkmal aus einem fertigen Kartenbild (Scryfall).
 function merkmalAusBild(img) {
   const c = document.createElement('canvas'), f = 4; c.width = RASTER.b * f; c.height = RASTER.h * f;
@@ -52,6 +55,7 @@ class Erkenner {
     this.kopie = document.createElement('canvas'); this.ctx = this.kopie.getContext('2d', { willReadFrequently: true });
     this.vorlagen = [];                         // { name, img, m: Uint8Array }
     this.spuren = []; this.nr = 0; this.leer = null; this.vorher = null;
+    this.anteil = null; this.anteilStimmen = {}; // wie viel vom Umriss die Karte in dieser Hülle ausfüllt
   }
   // Entzerrtes Bild des Feldes mit 2 Bildpunkten je Millimeter
   hole(video, ecken, mass) {
@@ -135,6 +139,17 @@ class Erkenner {
     top.sort((a, c) => c.p - a.p);
     return top[0] && { ...top[0], abstand: top[0].p - (top[1]?.p ?? 0) };
   }
+  // Frei liegende Karte: Hüllenrand mitprüfen. Gleiche Hüllen im Deck: der gefundene Anteil gilt danach zuerst.
+  bestimmeFrei(x, y, w) {
+    let best = null;
+    for (const a of this.anteil ? [this.anteil, ...ANTEILE.filter(q => q !== this.anteil)] : ANTEILE) {
+      const t = this.bestimme(x, y, w, null, KARTE.b * a, KARTE.h * a); if (!t) continue;
+      t.anteil = a; if (!best || t.p > best.p) best = t;
+      if (a === this.anteil && this.sicher(t)) break;
+    }
+    if (this.sicher(best) && !this.anteil) { const n = this.anteilStimmen[best.anteil] = (this.anteilStimmen[best.anteil] || 0) + 1; if (n >= 3) this.anteil = best.anteil; }
+    return best;
+  }
   // Teilweise verdeckte Karten müssen deutlicher passen als frei liegende.
   sicher(t) { return !!t && (t.sicht < 0.9 ? t.p > 0.78 && t.abstand > 0.15 : t.p > 0.7 && t.abstand > 0.12 || t.p > 0.85 && t.abstand > 0.04); }
   // Ein Durchgang: liefert Karten und nicht erklärte Flächen in Millimetern.
@@ -148,9 +163,9 @@ class Erkenner {
     for (const fl of liste) {
       if (fl.n * mm * mm < 250) continue;
       const r = kleinstesRechteck(fl.rand), kurz = Math.min(r.b, r.h) * mm, lang = Math.max(r.b, r.h) * mm, cx = (r.x + 0.5) * mm, cy = (r.y + 0.5) * mm;
-      const w = r.b < r.h ? r.w : r.w + Math.PI / 2;
+      const w = aufrecht(r.b < r.h ? r.w : r.w + Math.PI / 2);
       if (kurz > 55 && kurz < 74 && lang > 78 && lang < 100) {
-        const t = this.bestimme(cx, cy, w); karten.push({ x: cx, y: cy, w: this.sicher(t) ? t.w : w, t: this.sicher(t) ? t : null, m: true }); continue;
+        const t = this.bestimmeFrei(cx, cy, w); karten.push({ x: cx, y: cy, w: this.sicher(t) ? t.w : w, t: this.sicher(t) ? t : null, m: true }); continue;
       }
       // Überlappende Karten: von den Ecken her eine nach der anderen erklären
       const frei = new Uint8Array(m.length); let offen = 0;
@@ -162,7 +177,7 @@ class Erkenner {
           let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
           for (const [x, y] of q.rand) { const u = (x * c + y * s) * mm, v = (y * c - x * s) * mm; u0 = Math.min(u0, u); u1 = Math.max(u1, u + mm); v0 = Math.min(v0, v); v1 = Math.max(v1, v + mm); }
           for (const [b, h, dreh] of [[KARTE.b, KARTE.h, 0], [KARTE.h, KARTE.b, Math.PI / 2]]) for (const u of [u0 + b / 2 + 1, u1 - b / 2 - 1]) for (const v of [v0 + h / 2 + 1, v1 - h / 2 - 1]) {
-            const t = this.bestimme(u * c - v * s, u * s + v * c, grund + dreh, frei);
+            const t = this.bestimme(u * c - v * s, u * s + v * c, grund + dreh, frei, KARTE.b * (this.anteil || 1), KARTE.h * (this.anteil || 1));
             if (t && this.sicher(t) && t.p * (0.7 + 0.3 * t.sicht) > (best ? best.p * (0.7 + 0.3 * best.sicht) : 0)) best = t;
           }
         }
@@ -183,7 +198,8 @@ class Erkenner {
       if (s) alt.delete(s); else s = { id: ++this.nr, stimmen: {}, name: null, img: null };
       if (d > 8 && s.fest) { s.fest = false; } // verschoben: neu prüfen
       s.x = k.x; s.y = k.y; s.lage = k.lage ?? 0; s.fehlt = 0;
-      const w = k.w; if (!s.fest || !k.t) s.w = w; if (k.t) s.w = k.t.w;
+      if (k.t) s.w = k.t.w;
+      else s.w = (s.name || s.gedreht) && Math.cos(k.w - s.w) < 0 ? k.w + Math.PI : k.w; // bekannte Leserichtung behalten
       if (k.t && !s.fest) {
         for (const n in s.stimmen) s.stimmen[n] *= 0.6; s.stimmen[k.t.v.name] = (s.stimmen[k.t.v.name] || 0) + k.t.p;
         const [n, p] = Object.entries(s.stimmen).sort((a, b) => b[1] - a[1])[0]; if (p > 0.9 || k.t.p > 0.8) { s.name = n; s.img = k.t.v.name === n ? k.t.v.img : s.img; }
@@ -196,8 +212,11 @@ class Erkenner {
     return { karten: neu, rest };
   }
   // Vom Spieler bestätigt: Aussehen merken, damit dieselbe Karte künftig von allein erkannt wird.
-  lerne(spur, name, img) {
-    const e = this.merkmal(spur.x, spur.y, spur.w); this.vorlagen.push({ name, img, m: e.m, gelernt: true });
+  // Mit dem Kartenbild als Vorlage ergeben sich Leserichtung und Hüllenrand von selbst.
+  lerne(spur, name, img, vorlage) {
+    let best = { p: 0.5, w: spur.w, a: this.anteil || 1 };
+    if (vorlage) for (const a of ANTEILE) for (const w of [spur.w, spur.w + Math.PI]) { const p = aehnlich(this.merkmal(spur.x, spur.y, w, null, KARTE.b * a, KARTE.h * a).m, vorlage); if (p > best.p) best = { p, w, a }; }
+    spur.w = best.w; const e = this.merkmal(spur.x, spur.y, spur.w, null, KARTE.b * best.a, KARTE.h * best.a); this.vorlagen.push({ name, img, m: e.m, gelernt: true });
     Object.assign(spur, { name, img, fest: true, stimmen: { [name]: 3 } }); return e.m;
   }
   // Eine einzelne, gerade liegende Karte liefert den Maßstab des Feldes.

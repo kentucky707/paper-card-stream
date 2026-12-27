@@ -171,7 +171,7 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
     if (S.sicht === 'eigen' && S.eigen === 'karten') {
       for (const s of er.spuren) {
         const quer = Math.abs(Math.sin(s.w)) > 0.7, bb = (quer ? 88 : 63) / p.mass.b * d[2], hh = (quer ? 63 : 88) / p.mass.h * d[3];
-        const f = lage(el('button', { className: `fund${s.name ? ' sicher' : ''}`, title: 'Karte festlegen', onclick: () => { if (!$('kartendialog').open) frageKarte(s); }, onpointerdown: e => { e.preventDefault(); frageKarte(s); } }, el('b', { textContent: s.name || 'Antippen' })), d[0] + s.x / p.mass.b * d[2] - bb / 2, d[1] + s.y / p.mass.h * d[3] - hh / 2, bb, hh); R.append(f);
+        const f = lage(el('button', { className: `fund${s.name ? ' sicher' : ''}`, title: 'Karte festlegen', onclick: () => { if (!$('kartendialog').open) frageKarte(s); }, onpointerdown: e => { e.preventDefault(); frageKarte(s); } }, el('b', { textContent: s.name || (probe || EINGEBETTET || deckDa() ? 'Antippen' : 'Deckliste fehlt') })), d[0] + s.x / p.mass.b * d[2] - bb / 2, d[1] + s.y / p.mass.h * d[3] - hh / 2, bb, hh); R.append(f);
       }
       return;
     }
@@ -274,7 +274,7 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
         el('span', { className: 'hinweis', textContent: 'Dreh das Bild, bis es so liegt, wie du am Tisch sitzt. Zieh dann Ecken und Kanten auf dein Spielfeld. Der Punkt in der Mitte verschiebt das ganze Feld.' }));
       else teil.push(el('label', {}, c, 'Eckmarker suchen'), el('span', { id: 'markerinfo', textContent: S.auto ? `${S.gefunden} von 4 gefunden` : 'Ziehe die gelben Punkte auf die Ecken der Matte.' }));
     } else if (S.eigen === 'karten') {
-      teil.push(el('span', { id: 'karteninfo' }), knopf('Leeres Feld merken', null, leerMerken), ...(ich.matte ? [] : [knopf('Karte neu messen', null, () => { ich.gemessen = false; karteninfo(); })]), ...(probe || EINGEBETTET ? [] : [knopf('Deckliste', null, () => $('deckdialog').showModal())]));
+      teil.push(el('span', { id: 'karteninfo' }), knopf('Leeres Feld merken', null, leerMerken), ...(ich.matte ? [] : [knopf('Karte neu messen', null, () => { ich.gemessen = false; karteninfo(); })]), ...(probe || EINGEBETTET ? [] : [knopf('Deckliste', null, () => zeigeDeck())]));
     } else {
       const z = ich.zonen[S.wahl], v = el('select', { ariaLabel: 'Vorlage', onchange: neu.call(null, () => { }) });
       v.append(el('option', { textContent: 'Vorlage laden …', value: '' }), el('option', { textContent: 'Commander', value: 'commander' }), el('option', { textContent: 'Standard', value: 'standard' }));
@@ -335,7 +335,7 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
 
   /* Karten erkennen */
   const er = new Erkenner(), erGegner = probe && new Erkenner(); let funde = '', letzteKarten = '', deckNr = 0, gefragt = null;
-  for (const g of lies('gelernt', [])) if (!probe && (g.img === null || BILD_OK.test(g.img))) er.vorlagen.push({ name: g.name, img: g.img, m: Uint8Array.from(atob(g.m), c => c.charCodeAt(0)), gelernt: true });
+  for (const g of lies('gelernt2', [])) if (!probe && (g.img === null || BILD_OK.test(g.img))) er.vorlagen.push({ name: g.name, img: g.img, m: Uint8Array.from(atob(g.m), c => c.charCodeAt(0)), gelernt: true });
   function karteninfo() {
     const i = $('karteninfo'); if (!i) return;
     i.textContent = video.eigen.readyState < 2 ? 'Erst die Kamera verbinden.' : !er.bereit ? 'Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !ich.matte && !ich.gemessen ? 'Leg jetzt eine einzelne Karte gerade aufs leere Feld.' : !er.vorlagen.length ? (EINGEBETTET ? 'Leg Karten hin, tippe sie an und benenne sie. Danach werden sie erkannt.' : 'Lade deine Deckliste, damit Karten erkannt werden.') : `${er.spuren.filter(s => s.name).length} von ${er.spuren.length} Karten erkannt. Falsch oder offen? Karte antippen.`;
@@ -362,18 +362,30 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
     if (probe && du && video.gegner.readyState >= 2 && erGegner.bereit && erGegner.suche(video.gegner, du.ecken, du.mass)) { const d = packe(erGegner, du); nimm({ karten: d.k, rest: d.r }); }
   }, 1300);
   const ausschnitt = new Bild($('kartenausschnitt'));
+  const deckDa = () => er.vorlagen.some(v => !v.gelernt);
+  // Ohne Deckliste zuerst die Liste anbieten, damit niemand sein Deck Karte für Karte zuordnet.
   function frageKarte(s) {
-    gefragt = s; $('welche').value = s.name || ''; $('welcheinfo').textContent = ''; $('decknamen').replaceChildren(...[...new Set(er.vorlagen.map(v => v.name))].sort().map(value => el('option', { value })));
-    const c = Math.cos(s.w), i = Math.sin(s.w), q = [[-31.5, -44], [31.5, -44], [31.5, 44], [-31.5, 44]].map(([x, y]) => abbilden(eckenZuH(ich.ecken), (s.x + x * c - y * i) / ich.mass.b, (s.y + x * i + y * c) / ich.mass.h));
-    ausschnitt.zeichne(video.eigen, eckenZuH(q), [{ r: [0, 0, 1, 1], d: [0, 0, 252, 352] }], { scharf: 0.7 }); $('kartendialog').showModal();
+    gefragt = s; if (!probe && !EINGEBETTET && !deckDa()) return zeigeDeck(true);
+    benenne();
   }
-  function lerne(name, img) {
-    const m = er.lerne(gefragt, name, img); merke('gelernt', [...lies('gelernt', []), ...(probe || (img && !BILD_OK.test(img)) ? [] : [{ name, img, m: btoa(String.fromCharCode(...m)) }])].slice(-300)); planStand = ''; funde += '.'; $('kartendialog').close();
+  function zeigeDeck(einzeln) { $('nureine').hidden = !einzeln; if (!$('deckdialog').open) $('deckdialog').showModal(); }
+  function benenne() {
+    const s = gefragt; $('welche').value = s.name || ''; $('welcheinfo').textContent = ''; $('decknamen').replaceChildren(...[...new Set(er.vorlagen.map(v => v.name))].sort().map(value => el('option', { value })));
+    zeigeAusschnitt(); if (!$('kartendialog').open) $('kartendialog').showModal();
+  }
+  function zeigeAusschnitt() {
+    const s = gefragt, c = Math.cos(s.w), i = Math.sin(s.w), q = [[-31.5, -44], [31.5, -44], [31.5, 44], [-31.5, 44]].map(([x, y]) => abbilden(eckenZuH(ich.ecken), (s.x + x * c - y * i) / ich.mass.b, (s.y + x * i + y * c) / ich.mass.h));
+    ausschnitt.zeichne(video.eigen, eckenZuH(q), [{ r: [0, 0, 1, 1], d: [0, 0, 252, 352] }], { scharf: 0.7 });
+  }
+  $('kartedrehen').onclick = () => { gefragt.w += Math.PI; gefragt.gedreht = true; zeigeAusschnitt(); };
+  $('nureine').onclick = () => { $('deckdialog').close(); benenne(); };
+  function lerne(name, img, vorlage) {
+    const m = er.lerne(gefragt, name, img, vorlage); merke('gelernt2', [...lies('gelernt2', []), ...(probe || (img && !BILD_OK.test(img)) ? [] : [{ name, img, m: btoa(String.fromCharCode(...m)) }])].slice(-300)); planStand = ''; funde += '.'; $('kartendialog').close();
   }
   $('kartenform').onsubmit = async e => {
-    e.preventDefault(); const n = $('welche').value.trim(); if (!n) return; const v = er.vorlagen.find(v => v.name.toLowerCase() === n.toLowerCase()); if (v) return lerne(v.name, v.img);
+    e.preventDefault(); const n = $('welche').value.trim(); if (!n) return; const v = er.vorlagen.find(v => !v.gelernt && v.name.toLowerCase() === n.toLowerCase()) || er.vorlagen.find(v => v.name.toLowerCase() === n.toLowerCase()); if (v) return lerne(v.name, v.img, v.gelernt ? null : v.m);
     if (EINGEBETTET) return lerne(n, $('kartenausschnitt').toDataURL('image/jpeg', 0.85)); // ohne Scryfall: eigener Ausschnitt als Bild
-    $('welcheinfo').textContent = 'Suche …'; let k = null; try { k = await sucheKarte(n); } catch { } if (!k) return $('welcheinfo').textContent = 'Diese Karte habe ich nicht gefunden.'; const s = seiten(k)[0]; lerne(s.name, s.img);
+    $('welcheinfo').textContent = 'Suche …'; let k = null; try { k = await sucheKarte(n); } catch { } if (!k) return $('welcheinfo').textContent = 'Diese Karte habe ich nicht gefunden.'; const s = seiten(k)[0]; let m = null; try { m = (await ladeVorlage(s)).m; } catch { } lerne(s.name, s.img, m);
   };
   $('verdeckt').onclick = () => lerne('Verdeckte Karte', null); $('kartenzu').onclick = () => $('kartendialog').close();
   async function deckLaden(text) {
@@ -431,7 +443,7 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
     { name: 'Zonen festlegen', ort: 'zonen', fertig: () => erledigt.zonen, text: () => 'Zieh die Zonen dorthin, wo du Länder, Kreaturen und Friedhof hinlegst.', tun: ['Zonen passen, weiter', haken('zonen')] },
     { name: 'Leeres Feld merken', ort: 'karten', fertig: () => er.bereit, text: () => 'Räum den Tisch leer, auch Hände und Würfel. Daran erkennt die App später neue Karten.', tun: ['Tisch ist leer, merken', leerMerken] },
     { name: 'Kartengröße messen', ort: 'karten', fertig: () => ich.matte || ich.gemessen, text: () => 'Leg eine einzelne Karte gerade und hochkant hin und nimm die Hand weg. Das Messen läuft von selbst.' },
-    ...(EINGEBETTET ? [] : [{ name: 'Deckliste laden', ort: 'karten', fertig: () => er.vorlagen.some(v => !v.gelernt) || erledigt.deck, text: () => 'Mit deiner Deckliste erkennt die App deine Karten und zeigt sie als scharfe Bilder.', tun: ['Deckliste eingeben', () => $('deckdialog').showModal()], ohne: haken('deck') }]),
+    ...(EINGEBETTET ? [] : [{ name: 'Deckliste laden', ort: 'karten', fertig: () => deckDa() || erledigt.deck, text: () => 'Danach erkennt die App deine Karten von selbst. Du musst sie nicht einzeln auflegen oder zuordnen.', tun: ['Deckliste eingeben', () => zeigeDeck()], ohne: haken('deck') }]),
     ...(solo || platz === 2 ? [] : [{ name: 'Mitspieler einladen', fertig: () => lage.tisch, text: () => 'Dein Tisch ist bereit. Schick deinem Mitspieler den Link.', tun: ['Mitspieler einladen', () => $('einladedialog').showModal()] }])];
   function anleitung(springe) {
     const nr = SCHRITTE.findIndex(s => !s.fertig()), s = SCHRITTE[nr], A = $('anleitung'), stand = JSON.stringify([hilfeAn, nr, s?.text()]);

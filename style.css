@@ -49,3 +49,4 @@ textarea{font:15px/1.5 ui-monospace,Consolas,monospace;width:100%;color:inherit;
 #anleitung{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;background:var(--flaeche);border:1px solid var(--akzent);border-radius:10px;padding:10px 14px}#anleitung div{flex:1 1 300px;display:grid}#anleitung span{color:var(--leise);font-size:15px}
 #werkzeug{grid-row:2}#einladedialog{max-width:520px}@media(min-width:821px){#alskamera{order:1}}
 @media(max-width:820px){#netzstatus{order:9}}
+#nureine{margin-top:10px;width:100%}

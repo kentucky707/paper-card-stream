@@ -66,10 +66,11 @@
   <p>Oder sag den Spielcode durch:</p><p id="grosscode" class="code"></p>
   <p class="klein">Diesen Link nicht mit deinem eigenen Handy öffnen. Dein Handy koppelst du über „Kamera verbinden“.</p>
   <p id="einladinfo" role="status"></p><button id="einladzu">Schließen</button></dialog>
-<dialog id="deckdialog"><h2>Deckliste</h2><p>Füge deine Liste ein, zum Beispiel den Textexport von Moxfield oder Archidekt. Mit Setkürzel und Nummer trifft die Erkennung deine Ausgabe am besten.</p>
+<dialog id="deckdialog"><h2>Deckliste laden</h2><p><b>Die App erkennt deine Karten danach von selbst.</b> Du musst sie nicht einzeln auflegen oder zuordnen.</p><p>Füge deine Liste ein, zum Beispiel den Textexport von Moxfield oder Archidekt. Mit Setkürzel und Nummer trifft die Erkennung deine Ausgabe am besten.</p>
   <textarea id="deck" rows="11" aria-label="Deckliste" placeholder="1 Sol Ring&#10;1 Lightning Bolt (CLU) 141&#10;4 Forest"></textarea>
-  <p id="deckinfo" role="status"></p><div class="reihe"><button id="deckladen" class="haupt">Deck laden</button><button id="deckzu">Schließen</button></div></dialog>
-<dialog id="kartendialog"><h2>Welche Karte ist das?</h2><canvas id="kartenausschnitt" width="252" height="352"></canvas>
+  <p id="deckinfo" role="status"></p><div class="reihe"><button id="deckladen" class="haupt">Deck laden</button><button id="deckzu">Schließen</button></div><button id="nureine" class="still" hidden>Ohne Deckliste nur diese eine Karte benennen</button></dialog>
+<dialog id="kartendialog"><h2>Welche Karte ist das?</h2><canvas id="kartenausschnitt" width="252" height="352"></canvas><button type="button" id="kartedrehen">Bild um 180° drehen</button>
+  <p class="klein">Nur nötig, wenn eine Karte nicht von selbst erkannt wird, zum Beispiel weil sie nicht in deiner Deckliste steht.</p>
   <form id="kartenform"><label>Kartenname<input id="welche" list="decknamen" autocomplete="off"></label><datalist id="decknamen"></datalist><p id="welcheinfo" role="status"></p>
   <div class="reihe"><button class="haupt">Merken</button><button type="button" id="verdeckt">Verdeckte Karte</button><button type="button" id="kartenzu">Abbrechen</button></div></form></dialog>
 <audio id="stimme" autoplay></audio>

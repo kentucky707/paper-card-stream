@@ -15,7 +15,7 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 2. Zonen: ziehen, umbenennen, ausblenden, neue anlegen.
 3. Karten: leeres Feld merken, ohne Matte einmal eine einzelne Karte gerade hinlegen (Maßstab), Deckliste laden.
 
-**Erkennung:** läuft im Browser des Spielers, dem die Karten gehören. Verglichen wird nur mit der eigenen Deckliste. Offene oder falsche Karten antippen und benennen, das Aussehen wird gemerkt. Unerkanntes zeigt das digitale Feld als Kameraausschnitt.
+**Erkennung:** läuft im Browser des Spielers, dem die Karten gehören. Verglichen wird nur mit der eigenen Deckliste. Karten müssen nicht einzeln zugeordnet werden. Leserichtung und ein farbiger Hüllenrand werden mitgeprüft. Offene oder falsche Karten antippen und benennen, das Aussehen wird gemerkt. Unerkanntes zeigt das digitale Feld als Kameraausschnitt.
 
 **Verbindung:** Bild und Ton laufen per WebRTC, möglichst direkt zwischen den Geräten. Zum Finden dient der kostenlose PeerJS-Vermittlungsserver. Einen eigenen Server oder TURN trägst du in `config.js` ein.
 
