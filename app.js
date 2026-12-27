@@ -112,7 +112,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   let du = null, zug = alt?.zug || { platz: 1, nr: 1 }, netz = null, probetische = [];
   if (solo) { du = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'partie', 'ton', 'gesicht', 'gesten', 'geraete', 'einladen']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
   const video = {}; for (const w of ['gegner', 'eigen']) video[w] = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
-  const S = { sicht: 'gegner', art: 'digital', geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null, meins: lies('meinsicht', true), anpassen: null, vorZonen: null, viele: false, vorschau: lies('vorschau', true) };
+  const S = { sicht: 'gegner', art: 'digital', geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null, meins: lies('meinsicht', true), vorschau: lies('vorschau', true) };
 
   const sichern = () => { merke(zk('zonen'), ich.zonen); merke('ecken', ich.ecken); for (const k of ['matte', 'mass', 'gemessen', 'dreh', 'hoch']) merke(k, ich[k]); if (!probe) merke(`spiel-${code}-${platz}`, { ...ich, zug, deck: deck?.id || '' }); };
   const melde = () => { netz?.daten({ t: 'stand', s: ich, zug }); sichern(); };
@@ -229,14 +229,14 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       const e = lage(el('div', { className: `zone innen${bearb ? ' bearbeiten' : ''}${bearb && i === S.wahl ? ' gewaehlt' : ''}` }, el('b', { textContent: z.name + (z.aus ? ' (ausgeblendet)' : '') })), d[0] + x * d[2], d[1] + y * d[3], z.w * d[2], z.h * d[3]);
       if (bearb) {
         const zeige = () => lage(e, d[0] + z.x * d[2], d[1] + z.y * d[3], z.w * d[2], z.h * d[3]);
-        zieh(e, (dx, dy, s) => { z.x = zahl(s.x + dx / d[2], 0, 1 - z.w, 0); z.y = zahl(s.y + dy / d[3], 0, 1 - z.h, 0); zeige(); }, () => ({ ...z }), () => { S.wahl = i; zonenEigen(); werkzeug(); });
+        zieh(e, (dx, dy, s) => { z.x = zahl(s.x + dx / d[2], 0, 1 - z.w, 0); z.y = zahl(s.y + dy / d[3], 0, 1 - z.h, 0); zeige(); }, () => ({ ...z }), () => { S.wahl = i; zonenHand(); werkzeug(); });
         // Griffe an allen Ecken und Kanten: [waagerecht, senkrecht], -1 links/oben, 1 rechts/unten
         for (const [a, o] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [1, 0], [0, 1], [-1, 0]]) {
           const g = el('i', { className: a && o ? 'eckgriff' : 'kantengriff', title: 'Größe ändern' }); Object.assign(g.style, { left: (a + 1) * 50 + '%', top: (o + 1) * 50 + '%', cursor: a && o ? (a === o ? 'nwse-resize' : 'nesw-resize') : a ? 'ew-resize' : 'ns-resize' }); e.append(g);
           zieh(g, (dx, dy, s) => {
             if (a > 0) z.w = zahl(s.w + dx / d[2], 0.04, 1 - s.x, 0.1); if (a < 0) { z.x = zahl(s.x + dx / d[2], 0, s.x + s.w - 0.04, 0); z.w = s.x + s.w - z.x; }
             if (o > 0) z.h = zahl(s.h + dy / d[3], 0.06, 1 - s.y, 0.1); if (o < 0) { z.y = zahl(s.y + dy / d[3], 0, s.y + s.h - 0.06, 0); z.h = s.y + s.h - z.y; } zeige();
-          }, () => ({ ...z }), () => { S.wahl = i; zonenEigen(); werkzeug(); });
+          }, () => ({ ...z }), () => { S.wahl = i; zonenHand(); werkzeug(); });
         }
       }
       R.append(e);
@@ -449,35 +449,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
 
   /* Werkzeugleiste */
   const knopf = (t, an, f) => { const k = el('button', { type: 'button', textContent: t, onclick: f }); if (an !== null) k.setAttribute('aria-pressed', an); return k; };
-  const zonenEigen = () => { S.anpassen = null; erledigt[zk('eigen')] = true; merke('erledigt', erledigt); }; // ab jetzt ordnet die App nichts mehr um
-  const zoneWeg = n => { if (VORLAGEN[ich.modus].some(z => z.name === n)) erledigt[zk('weg')] = [...new Set([...(erledigt[zk('weg')] || []), n])]; zonenEigen(); }; // gelöscht oder umbenannt: kommt beim Anpassen nicht zurück
-
-  /* Zonen an die liegenden Karten anpassen, siehe zonenlage.js */
-  // Solange der Modus an ist, folgen die Zonen den Karten. Er endet, sobald man selbst eine Zone zieht oder die Einrichtung verlässt.
-  function anpassenAn() {
-    const v = video.eigen; S.wahl = -1; if (v.readyState < 2) return notiz('Erst die Kamera verbinden');
-    if (!er.bereit) { S.viele = true; er.lerneUmKarten(v, ich.ecken, ich.mass); leerSichern(); } // Karten dürfen schon liegen, der Tisch wird um sie herum gelernt
-    S.vorZonen = kopie(ich.zonen); S.anpassen = { basis: kopie(ich.zonen), zuletzt: null, gelegt: null, ohnePlatz: [] };
-  }
-  function anpassinfo() {
-    const a = S.anpassen; if (video.eigen.readyState < 2) return 'Erst die Kamera verbinden.';
-    if (!ich.matte && !ich.gemessen) return 'Die Kartengröße wird gemessen. Dauert das länger, leg eine Karte frei hin, sodass sie keine andere berührt.';
-    if (!a.gelegt) return 'Leg deine Karten so hin, wie du spielst. Die Zonen richten sich danach.';
-    return `Die Zonen folgen deinen Karten. Ziehst du selbst an einer Zone, bleiben alle so liegen.${a.ohnePlatz.length ? ` Kein Platz mehr für: ${a.ohnePlatz.join(', ')}.` : ''}`;
-  }
-  function passeAn() {
-    const a = S.anpassen; if (!a) return; if (S.sicht === 'eigen' && S.eigen !== 'marken') a.weg = 0; else { a.weg ||= Date.now(); if (!deck || a.benannt || Date.now() - a.weg > 20000) { S.anpassen = null; return; } } // direkt nach der Deckwahl fehlen die Kartennamen noch: kurz weiter anpassen
-    if ($('anpassinfo')) $('anpassinfo').textContent = anpassinfo(); if (!er.bereit || !ich.matte && !ich.gemessen) return;
-    const typ = n => er.vorlagen.find(v => v.typ && v.name === n)?.typ || (LAND.test(n || '') ? 'Basic Land' : '');
-    const karten = er.spuren.filter(s => !s.fehlt).map(s => { const q = s.umriss || s.q, xs = q.map(p => p[0]), ys = q.map(p => p[1]); return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys), typ: typ(s.name), verdeckt: !!s.verdeckt }; })
-      .concat(er.rest.filter(r => r[2] > 50 && r[3] > 50).map(([x, y, w, h]) => ({ x0: x, y0: y, x1: x + w, y1: y + h, typ: '', verdeckt: false })));
-    // Erst anpassen, wenn zwei Durchgänge dasselbe zeigen, und nur, wenn sich seither wirklich etwas bewegt hat
-    const gleich = (p, q) => p && p.length === q.length && q.every(k => p.some(b => b.typ === k.typ && b.verdeckt === k.verdeckt && ['x0', 'y0', 'x1', 'y1'].every(e => Math.abs(b[e] - k[e]) < 7)));
-    const ruhig = gleich(a.zuletzt, karten); a.zuletzt = karten; a.benannt = ruhig && gleich(a.gelegt, karten) && karten.every(k => k.typ || k.verdeckt); if (!ruhig || gleich(a.gelegt, karten)) return;
-    const da = a.basis.map(z => z.name), r = Zonenlage.anpassen({ karten, zonen: a.basis, mass: ich.mass, vorlage: VORLAGEN[ich.modus], ohne: (erledigt[zk('weg')] || []).filter(n => !da.includes(n)) }); if (!r) return;
-    zonenEigen(); S.anpassen = a; a.gelegt = karten; a.ohnePlatz = r.ohnePlatz; ich.zonen = r.zonen; S.wahl = -1; planStand = ''; melde(); if (S.eigen === 'zonen') werkzeug();
-  }
-  const tausche = (z, a) => { for (const k of ['x', 'y', 'w', 'h']) [z[k], a[k]] = [a[k], z[k]]; };
+  const zonenEigen = () => { erledigt[zk('eigen')] = true; merke('erledigt', erledigt); }; // ab jetzt ordnet die App nichts mehr um
   const vorschauknopf = () => Object.assign(knopf('Vergrößern', S.vorschau, () => { S.vorschau = !S.vorschau; merke('vorschau', S.vorschau); werkzeug(); }), { title: 'Zeigt die Karte unter der Maus groß, nur für dich. Gedrückt halten zeigt sie euch beiden, das geht immer.' });
   function werkzeug() {
     let hinweis;
@@ -510,22 +482,52 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       v.append(el('option', { textContent: 'Vorlage laden …', value: '' }), el('option', { textContent: 'Commander', value: 'commander' }), el('option', { textContent: 'Standard', value: 'standard' }));
       v.onchange = () => { if (v.value) { S.anpassen = null; delete erledigt[zk('weg')]; merke('erledigt', erledigt); ich.zonen = ich.matte ? kopie(VORLAGEN[v.value]) : passendeZonen(v.value, ich.mass); S.wahl = -1; planStand = ''; melde(); werkzeug(); } };
       teil.push(Object.assign(knopf('An Karten anpassen', !!S.anpassen, neu(() => { if (S.anpassen) S.anpassen = null; else anpassenAn(); })), { title: 'Legt die Zonen um die Karten, die auf deinem Tisch liegen' }));
-      if (S.vorZonen) teil.push(knopf('Vorherige Zonen', null, neu(() => { [ich.zonen, S.vorZonen] = [S.vorZonen, null]; S.wahl = -1; zonenEigen(); melde(); })));
+      if (S.vorZonen) teil.push(knopf('Vorherige Zonen', null, neu(() => { [ich.zonen, S.vorZonen] = [S.vorZonen, null]; S.wahl = -1; zonenHand(); melde(); })));
       if (z) {
         const alt = z.name, n = el('input', { value: z.name, maxLength: 40, ariaLabel: 'Name der Zone', oninput: e => { z.name = e.target.value; zoneWeg(alt); melde(); } });
-        const t = el('select', { ariaLabel: 'Platz tauschen', onchange: neu(() => { const a = ich.zonen[+t.value]; if (a) { tausche(z, a); zonenEigen(); melde(); } }) }, el('option', { textContent: 'Platz tauschen mit …', value: '' }), ...ich.zonen.map((a, i) => a !== z && el('option', { textContent: a.name, value: i })).filter(Boolean));
+        const t = el('select', { ariaLabel: 'Platz tauschen', onchange: neu(() => { const a = ich.zonen[+t.value]; if (a) { tausche(z, a); zonenHand(); melde(); } }) }, el('option', { textContent: 'Platz tauschen mit …', value: '' }), ...ich.zonen.map((a, i) => a !== z && el('option', { textContent: a.name, value: i })).filter(Boolean));
         const a = el('select', { ariaLabel: 'Darstellung', onchange: e => { z.art = e.target.value; melde(); } }, el('option', { value: 'feld', textContent: 'Großes Feld', selected: z.art === 'feld' }), el('option', { value: 'stapel', textContent: 'Kleiner Stapel', selected: z.art !== 'feld' }));
         const s = el('input', { type: 'checkbox', checked: !z.aus, onchange: e => { z.aus = !e.target.checked; melde(); } });
         teil.push(n, t, a, el('label', {}, s, 'Gegner sieht sie'), knopf('Löschen', null, neu(() => { zoneWeg(z.name); ich.zonen.splice(S.wahl, 1); S.wahl = -1; melde(); })));
       }
       const klein = ich.gemessen && ich.zonen.some(z => z.w * ich.mass.b < 62 || z.h * ich.mass.h < 86);
       hinweis = S.anpassen ? el('span', { id: 'anpassinfo', className: 'hinweis', textContent: anpassinfo() }) : el('span', { className: 'hinweis', textContent: `${klein ? 'Einige Zonen sind kleiner als eine Karte. ' : ''}Zieh eine Zone an ihrer Fläche, um sie zu verschieben. An den Punkten an Ecken und Kanten änderst du ihre Größe.` });
-      teil.push(knopf('Neue Zone', null, neu(() => { zonenEigen(); const w = Math.min(0.5, 72 / ich.mass.b), h = Math.min(0.9, 97 / ich.mass.h); ich.zonen.push({ name: 'Neue Zone', art: 'stapel', x: 0.5 - w / 2, y: 0.5 - h / 2, w, h }); S.wahl = ich.zonen.length - 1; melde(); })), v, hinweis);
+      teil.push(knopf('Neue Zone', null, neu(() => { zonenHand(); const w = Math.min(0.5, 72 / ich.mass.b), h = Math.min(0.9, 97 / ich.mass.h); ich.zonen.push({ name: 'Neue Zone', art: 'stapel', x: 0.5 - w / 2, y: 0.5 - h / 2, w, h }); S.wahl = ich.zonen.length - 1; melde(); })), v, hinweis);
     }
     W.replaceChildren(...teil); karteninfo();
   }
   const reiter = () => { for (const b of $('reiter').children) b.setAttribute('aria-current', b.dataset.sicht === S.sicht && !!b.dataset.eigen === (S.sicht === 'eigen' && S.eigen === 'marken')); planStand = ''; werkzeug(); };
   $('reiter').onclick = e => { if (e.target.dataset.sicht) { S.sicht = e.target.dataset.sicht; if (e.target.dataset.eigen) S.eigen = e.target.dataset.eigen; else if (S.sicht === 'eigen' && S.eigen === 'marken') S.eigen = 'karten'; reiter(); } };
+
+  /* Zonen an die liegenden Karten anpassen, siehe zonenlage.js */
+  // Solange der Modus an ist, folgen die Zonen den Karten. Er endet, sobald man selbst eine Zone zieht oder die Einrichtung verlässt.
+  Object.assign(S, { anpassen: null, vorZonen: null, viele: false }); // viele: Es lagen schon Karten, als der Tisch gelernt wurde
+  const zonenHand = () => { S.anpassen = null; zonenEigen(); }; // von Hand geändert: der Modus endet
+  const zoneWeg = n => { if (VORLAGEN[ich.modus].some(z => z.name === n)) erledigt[zk('weg')] = [...new Set([...(erledigt[zk('weg')] || []), n])]; zonenHand(); }; // gelöscht oder umbenannt: kommt beim Anpassen nicht zurück
+  function anpassenAn() {
+    const v = video.eigen; S.wahl = -1; if (v.readyState < 2) return notiz('Erst die Kamera verbinden');
+    if (!er.bereit) { S.viele = true; er.lerneUmKarten(v, ich.ecken, ich.mass); leerSichern(); } // Karten dürfen schon liegen, der Tisch wird um sie herum gelernt
+    S.vorZonen = kopie(ich.zonen); S.anpassen = { basis: kopie(ich.zonen), zuletzt: null, gelegt: null, ohnePlatz: [] };
+  }
+  function anpassinfo() {
+    const a = S.anpassen; if (video.eigen.readyState < 2) return 'Erst die Kamera verbinden.';
+    if (!ich.matte && !ich.gemessen) return 'Die Kartengröße wird gemessen. Dauert das länger, leg eine Karte frei hin, sodass sie keine andere berührt.';
+    if (!a.gelegt) return 'Leg deine Karten so hin, wie du spielst. Die Zonen richten sich danach.';
+    return `Die Zonen folgen deinen Karten. Ziehst du selbst an einer Zone, bleiben alle so liegen.${a.ohnePlatz.length ? ` Kein Platz mehr für: ${a.ohnePlatz.join(', ')}.` : ''}`;
+  }
+  function passeAn() {
+    const a = S.anpassen; if (!a) return; if (S.sicht === 'eigen' && S.eigen !== 'marken') a.weg = 0; else { a.weg ||= Date.now(); if (!deck || a.benannt || Date.now() - a.weg > 20000) { S.anpassen = null; return; } } // direkt nach der Deckwahl fehlen die Kartennamen noch: kurz weiter anpassen
+    if ($('anpassinfo')) $('anpassinfo').textContent = anpassinfo(); if (!er.bereit || !ich.matte && !ich.gemessen) return;
+    const typ = n => er.vorlagen.find(v => v.typ && v.name === n)?.typ || (LAND.test(n || '') ? 'Basic Land' : '');
+    const karten = er.spuren.filter(s => !s.fehlt).map(s => { const q = s.umriss || s.q, xs = q.map(p => p[0]), ys = q.map(p => p[1]); return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys), typ: typ(s.name), verdeckt: !!s.verdeckt }; })
+      .concat(er.rest.filter(r => r[2] > 50 && r[3] > 50).map(([x, y, w, h]) => ({ x0: x, y0: y, x1: x + w, y1: y + h, typ: '', verdeckt: false })));
+    // Erst anpassen, wenn zwei Durchgänge dasselbe zeigen, und nur, wenn sich seither wirklich etwas bewegt hat
+    const gleich = (p, q) => p && p.length === q.length && q.every(k => p.some(b => b.typ === k.typ && b.verdeckt === k.verdeckt && ['x0', 'y0', 'x1', 'y1'].every(e => Math.abs(b[e] - k[e]) < 7)));
+    const ruhig = gleich(a.zuletzt, karten); a.zuletzt = karten; a.benannt = ruhig && gleich(a.gelegt, karten) && karten.every(k => k.typ || k.verdeckt); if (!ruhig || gleich(a.gelegt, karten)) return;
+    const da = a.basis.map(z => z.name), r = Zonenlage.anpassen({ karten, zonen: a.basis, mass: ich.mass, vorlage: VORLAGEN[ich.modus], ohne: (erledigt[zk('weg')] || []).filter(n => !da.includes(n)) }); if (!r) return;
+    zonenEigen(); a.gelegt = karten; a.ohnePlatz = r.ohnePlatz; ich.zonen = r.zonen; S.wahl = -1; planStand = ''; melde(); if (S.eigen === 'zonen') werkzeug();
+  }
+  const tausche = (z, a) => { for (const k of ['x', 'y', 'w', 'h']) [z[k], a[k]] = [a[k], z[k]]; };
 
   // Nach jeder Änderung am Feld stimmen Leerbild und Kartengröße nicht mehr.
   // Ist beides schon bekannt, bleibt es beim Nachziehen der Ecken erhalten: Maße aus dem alten Feld übertragen, Tisch um die Karten herum neu lernen.
