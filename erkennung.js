@@ -358,7 +358,7 @@ class Erkenner {
   streifenName(q, frei, oben) {
     const t = this.bestimmeStreifen(q, frei, oben); if (!t || t.p < 0.78) return null; if (t.abstand > 0.06) return { v: t.v, p: t.p };
     if (!oben || !LAND.test(oben.v.name)) return null;
-    const l = this.bestimmeStreifen(q, frei, oben, true); return l && l.p > t.p - 0.05 && l.abstand > 0.04 ? { v: l.v, p: l.p, vermutet: true } : null;
+    const l = this.bestimmeStreifen(q, frei, oben, true); return l && l.p > t.p - 0.05 && l.abstand > 0.085 ? { v: l.v, p: l.p, vermutet: true } : null;
   }
   // Überdeckte Karten behalten: Der noch sichtbare Streifen muss aussehen wie vorher. decken: Vierecke der Karten darüber.
   streifenBleibt(s, m, decken) {
@@ -368,7 +368,7 @@ class Erkenner {
       const [x, y] = abbilden(T, (i % RASTER.b + 0.5) / RASTER.b, (((i / RASTER.b) | 0) + 0.5) / RASTER.h); if (D.some(d => { const [a, b] = abbilden(d, x, y); return a > -0.02 && b > -0.02 && a < 1.02 && b < 1.02; })) continue;
       n++; if (!e.maske[i]) continue; voll++; if ([0, 1, 2].every(c => Math.abs(e.m[i * 3 + c] - s.m[i * 3 + c] * g[c]) < 32)) { gut++; z[i] = 1; }
     }
-    return n >= 20 && voll > n * 0.75 && gut > n * 0.6 ? z : null;
+    if (n < 20 || voll <= n * 0.75) return null; return gut > n * 0.6 ? z : gut < n * 0.5 ? false : null; // false: dort liegt sicher etwas anderes
   }
   // Farbfelder einer gedachten Karte im Viereck q; optional nur Flächen aus der Maske. a: Anteil der Karte am Umriss.
   merkmal(q, frei, a = 1) {
@@ -405,6 +405,11 @@ class Erkenner {
     return top[0] && { ...top[0], anteil: a, abstand: top[0].p - (top[1]?.p ?? 0) };
   }
   // Frei liegende Karte: Hüllenrand mitprüfen. Gleiche Hüllen im Deck: der gefundene Anteil gilt danach zuerst.
+  // Liegt genau auf der Karte jetzt eine andere, wie auf dem Friedhof? Rahmen und Textfeld ähneln sich, das sieht sonst wie halb verdeckt aus.
+  ersetzt(s) {
+    if (s.verdeckt || !this.vorlagen.length || (s.teils = (s.teils || 0) + 1) > 6 && s.teils % 8) return false;
+    const t = this.bestimme(s.q, null, this.anteil || 0.94); return !!t && t.v.name !== s.name && t.p > 0.68 && t.abstand > 0.2;
+  }
   bestimmeFrei(q) {
     let best = null; const klein = abstandVon(q[0], q[1]) < 60 ? [1.07] : []; // schwarzer Kartenrand auf dunklem Tisch: Umriss ist zu klein
     for (const a of [...new Set([...(this.anteil ? [this.anteil] : []), ...ANTEILE, ...klein])]) {
@@ -522,7 +527,7 @@ class Erkenner {
         const p = aehnlich(l.m, s.m, s.zellen); if (p > 0.92) l.anteil = 1, l.zellen = null;
         else { const d = this.gedreht(s, p, bleibt); if (d) { this.setze(s, d); s.fehlt = 0; s.frei = true; this.raeume(offen, s.q, 3); bleibt.push(s); continue; } }
       }
-      if (l.anteil >= 0.72) { s.fehlt = 0; for (let i = 0; i < ZELLEN; i++) if (!l.zellen || l.zellen[i]) for (let c = i * 3; c < i * 3 + 3; c++) s.m[c] = l.m[c]; this.raeume(offen, s.q, 3); s.frei = !s.streifen || l.anteil > 0.9 && !this.spuren.some(a => a !== s && a.ebene > s.ebene && !a.fehlt && Math.hypot(a.x - s.x, a.y - s.y) < 60); if (s.frei) s.streifen = false; bleibt.push(s); }
+      if (l.anteil >= 0.72) { s.fehlt = 0; s.teils = 0; for (let i = 0; i < ZELLEN; i++) if (!l.zellen || l.zellen[i]) for (let c = i * 3; c < i * 3 + 3; c++) s.m[c] = l.m[c]; this.raeume(offen, s.q, 3); s.frei = !s.streifen || l.anteil > 0.9 && !this.spuren.some(a => a !== s && a.ebene > s.ebene && !a.fehlt && Math.hypot(a.x - s.x, a.y - s.y) < 60); if (s.frei) s.streifen = false; bleibt.push(s); }
       else halb.push([s, l]);
     }
     // Liegt etwas Neues auf einer bekannten Karte? Erst die oberste Karte der Gruppe suchen, dann prüfen, was von den unteren noch herausschaut.
@@ -535,9 +540,11 @@ class Erkenner {
       }
     }
     for (const [s, l] of halb.sort((a, b) => b[0].ebene - a[0].ebene)) {
-      const decken = [...neu.map(n => n.q), ...bleibt.filter(a => a.ebene > s.ebene && Math.hypot(a.x - s.x, a.y - s.y) < 120).map(a => a.q)], z = s.name && decken.length ? this.streifenBleibt(s, m, decken) : null;
+      const decken = [...neu.map(n => n.q), ...bleibt.filter(a => a.ebene > s.ebene && Math.hypot(a.x - s.x, a.y - s.y) < 120).map(a => a.q)], z = (s.name || s.streifen) && decken.length ? this.streifenBleibt(s, m, decken) : null;
+      if (z !== false) s.falsch = 0;
       if (z) { s.fehlt = 0; this.raeume(offen, s.q, 2); s.frei = false; s.streifen = true; bleibt.push(s); }
-      else if (l.anteil >= 0.22 && s.name && l.sicht > 0.3 && !neu.some(n => Math.hypot(mitteVon(n.q)[0] - s.x, mitteVon(n.q)[1] - s.y) < 60)) { s.fehlt = 0; this.raeume(offen, s.q, 2, l.zellen); s.frei = false; bleibt.push(s); }
+      else if (z === false && s.streifen && (s.falsch = (s.falsch || 0) + 1) > 3) this.fort.push(Object.assign(s, { seit: Date.now() })); // die Karte wurde unter den anderen weggezogen
+      else if (l.anteil >= 0.22 && s.name && l.sicht > 0.3 && !this.ersetzt(s) && !neu.some(n => Math.hypot(mitteVon(n.q)[0] - s.x, mitteVon(n.q)[1] - s.y) < 60)) { s.fehlt = 0; this.raeume(offen, s.q, 2, l.zellen); s.frei = false; bleibt.push(s); }
       else weg.push(s);
     }
     for (const s of bleibt) if (s.umriss) this.raeume(offen, s.umriss, 4);
@@ -548,7 +555,7 @@ class Erkenner {
       if (l.anteil >= 0.5) { this.fort.splice(this.fort.indexOf(s), 1); s.fehlt = 0; s.frei = l.anteil >= 0.72; this.raeume(offen, s.q, s.frei ? 3 : 2, s.frei ? null : l.zellen); bleibt.push(s); }
     }
     // 2. Neue Flecken: einzelne Karten oder überlappende Karten
-    const rest = [], unter = [];
+    const rest = [], unter = [], ahnungen = [];
     // Ragt neben einer bekannten Karte ein Streifen hervor, liegen darunter weitere Karten
     const faechern = T => {
       const l = this.faecher(T.q, m), da = [...bleibt, ...weg.filter(s => s.name)], decken = [T.q], frei = m.slice(); this.raeume(frei, T.q, 1); let n = 0;
@@ -559,7 +566,9 @@ class Erkenner {
           const e = this.merkmal(q, offen), sicht = this.merkmal(q, frei).sicht; if (sicht > 0.045 && e.sicht > sicht * 0.5) { const t = this.streifenName(q, frei, T.t);
             // Eine Linie auf der Karte dahinter, etwa der Titelbalken, kann wie ein Kartenrand aussehen. Passt die nächste Karte ohne diesen Streifen, gibt es ihn nicht.
             if (!t && T.t && l[i + 1] && (this.bestimmeStreifen(q, frei, T.t)?.p ?? 0) < 0.7 && (this.bestimmeStreifen(l[i + 1], frei, T.t)?.p ?? 0) > 0.8) { l.splice(i--, 1); continue; }
-            unter.push({ q, streifen: frei.slice(), name: t, unter: T }); n++; }
+            // Ein Arm am Kartenrand sieht kurz ähnlich aus: erst glauben, wenn der Streifen mehrere Durchgänge bleibt
+            const ahnung = (this.ahnung || []).find(a => Math.hypot(a.x - x, a.y - y) < 4), mal = (ahnung?.mal || 0) + 1; ahnungen.push({ x, y, mal });
+            if (!T.s) n++; if (mal >= (!t ? 4 : T.s ? 2 : 1)) { unter.push({ q, streifen: frei.slice(), name: t, unter: T }); n++; } }
         }
         this.raeume(frei, q, 1);
       }
@@ -567,13 +576,13 @@ class Erkenner {
     };
     if (this.vorlagen.length) for (const s of bleibt.slice()) {
       if (s.fehlt || !s.frei || s.umriss || s.verdeckt || !s.name || bewegt(s.q)) continue;
-      const um = viereck(s.x, s.y, s.w, abstandVon(s.q[0], s.q[1]) + 24, abstandVon(s.q[0], s.q[3]) + 24), e = this.merkmal(um, offen); if (e.sicht < 0.05) continue;
+      const um = viereck(s.x, s.y, s.w, abstandVon(s.q[0], s.q[1]) + 24, abstandVon(s.q[0], s.q[3]) + 24), e = this.merkmal(um, offen); if (e.sicht < 0.03) continue;
       const v = this.vorlagen.find(v => v.name === s.name && v.img === s.img) || this.vorlagen.find(v => v.name === s.name) || this.laender[s.name]; faechern({ q: s.q, s, t: v?.m ? { v, q: s.q, anteil: this.anteil || 0.94 } : null });
     }
     for (const n of neu.slice()) faechern({ q: n.q, t: n.t });
     // Eine Fläche, die größer ist als eine Karte, ist oft ein kleiner Stapel
     const alsStapel = (fl, marke, form) => {
-      if (!this.vorlagen.length || abstandVon(form.q[0], form.q[1]) < 69 && abstandVon(form.q[1], form.q[2]) < 95) return false;
+      if (!this.vorlagen.length || abstandVon(form.q[0], form.q[1]) < 69 && abstandVon(form.q[1], form.q[2]) < 93.5) return false;
       const teil = new Uint8Array(m.length); for (let i = 0; i < m.length; i++) if (marke[i] === fl.nr) teil[i] = 1; const t = this.oberste(fl, teil, bleibt); if (!t || bewegt(t.q)) return false;
       const n = { q: t.q, t, frei: true }; if (!faechern(n)) return false; neu.push(n); this.raeume(offen, t.q, 3); return true;
     }; { const { marke, liste } = this.flecken(offen); for (const fl of liste) { const form = fl.n * mm * mm > 2500 && this.kartenform(fl), nah = form && [[fl.x0, fl.y0], [fl.x1, fl.y0], [fl.x1, fl.y1], [fl.x0, fl.y1]].map(([x, y]) => [x * mm, y * mm]); if (!form) continue; if (!bewegt(nah) && alsStapel(fl, marke, form)) continue; if (!bewegt(nah)) neu.push({ q: form.q, frei: true }); for (let i = 0; i < offen.length; i++) if (marke[i] === fl.nr) offen[i] = 0; } }
@@ -609,6 +618,7 @@ class Erkenner {
       neu.push(...stapel.reverse()); // unterste zuerst
       for (const q of this.flecken(frei).liste) if (q.n * mm * mm > 1500) { const form = this.kartenform(q, true); const st = !form && this.stapelIn(q, frei); if (form) neu.push({ q: form.q, frei: true }); else if (st) neu.push({ ...st, frei: true }); else rest.push([q.x0 * mm, q.y0 * mm, (q.x1 - q.x0 + 1) * mm, (q.y1 - q.y0 + 1) * mm]); }
     }
+    this.ahnung = ahnungen;
     return this.verfolge(bleibt, weg, neu, rest, m, unter);
   }
   // Wurde eine Karte halb verdeckt gefunden, sitzt ihr Umriss nur ungefähr. Liegt sie später frei, gilt der echte Umriss.
@@ -616,7 +626,8 @@ class Erkenner {
     const mm = 2 / this.f, frei = karten.filter(s => (s.frei || s.name) && !s.umriss && !s.verdeckt && !bewegt(s.q)); if (!frei.length) return;
     for (const fl of this.flecken(m).liste) {
       const x = (fl.x0 + fl.x1) / 2 * mm, y = (fl.y0 + fl.y1) / 2 * mm, da = frei.filter(s => Math.hypot(s.x - x, s.y - y) < 25); if (da.length !== 1 || fl.n * mm * mm < 2500) continue;
-      const s = da[0], form = this.kartenform(fl); if (!form) continue;
+      const s = da[0]; if (karten.some(a => a !== s && a.streifen && Math.hypot(a.x - s.x, a.y - s.y) < 45) || this.ahnung?.some(a => Math.hypot(a.x - s.x, a.y - s.y) < 45)) continue; // der Umriss gehört zu einem Stapel
+      const form = this.kartenform(fl); if (!form) continue;
       const q = Math.cos(winkelVon(form.q) - s.w) < 0 ? kopfueber(form.q) : form.q; if (Math.abs(Math.sin(winkelVon(q) - s.w)) > 0.35 || s.frei && Math.max(...q.map((p, i) => abstandVon(p, s.q[i]))) < 5) continue;
       if (!s.frei) { const t = this.vorlagen.length && this.bestimmeFrei(q); if (!t || !this.sicher(t) || t.v.name !== s.name) continue; s.frei = true; } // sieht jetzt anders aus als im verdeckten Zustand gemerkt
       this.setze(s, q); this.aussehen(s, m); this.raeume(offen, s.q, 3);
@@ -629,7 +640,8 @@ class Erkenner {
     const allein = (a, b) => { const T = homographie(EINHEIT, a.q), B = homographie(b.q, EINHEIT), w = this.w, mm = 2 / this.f; let n = 0, voll = 0; for (let v = 0.02; v < 1; v += 0.02) for (let u = 0.02; u < 1; u += 0.03) { const [x, y] = abbilden(T, u, v), [r, s] = abbilden(B, x, y); if (r > 0 && r < 1 && s > 0 && s < 1) continue; const X = (x / mm) | 0, Y = (y / mm) | 0; if (X < 0 || Y < 0 || X >= w || Y >= this.h) continue; n++; voll += m[Y * w + X]; } return n ? voll / n : 0; };
     for (const a of liste) for (const b of liste) {
       if (a === b || aus.has(a) || aus.has(b) || a.ebene < b.ebene) continue; const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > 15 || Math.abs(Math.sin(a.w - b.w)) > 0.5 && d >= 8) continue;
-      let weg = b; if (d >= 8) { const fa = allein(a, b), fb = allein(b, a); if (Math.min(fa, fb) > 0.55) continue; weg = fa < fb ? a : b; }
+      let weg = b; if (d >= 8 && (a.streifen || b.streifen || this.bewegt?.(a.q) || this.bewegt?.(b.q))) continue; // bekannter Stapel, oder gerade bewegt sich etwas
+      if (d >= 8) { const fa = allein(a, b), fb = allein(b, a); if (Math.min(fa, fb) > 0.55) continue; weg = fa < fb ? a : b; }
       const bleibt = weg === a ? b : a; aus.add(weg);
       if (weg.name && weg.name === bleibt.name && weg.id < bleibt.id) Object.assign(bleibt, { id: weg.id, basis: weg.basis, getappt: weg.getappt }); // dieselbe Karte behält ihre Kennung
     }
@@ -657,7 +669,7 @@ class Erkenner {
     // Kurz nicht gesehen: noch zwei Durchgänge behalten, außer an derselben Stelle liegt jetzt etwas anderes
     // Ist der Tisch dort leer, verschwindet die Karte rasch. Liegt noch etwas darüber, etwa eine Hand, bleibt sie länger stehen.
     const gelegt = spuren.slice(bleibt.length);
-    for (const a of weg) if ((a.fehlt ||= Date.now()) > Date.now() - (this.merkmal(a.q, m).sicht > 0.5 ? 20000 : 700) && !gelegt.some(s => Math.hypot(s.x - a.x, s.y - a.y) < 30)) spuren.push(a); else if (a.name && !a.verdeckt) this.fort.push(Object.assign(a, { seit: Date.now() }));
+    for (const a of weg) if (a.streifen && !a.name) continue; else if ((a.fehlt ||= Date.now()) > Date.now() - (this.merkmal(a.q, m).sicht > 0.5 ? 20000 : 700) && !gelegt.some(s => Math.hypot(s.x - a.x, s.y - a.y) < 30)) spuren.push(a); else if (a.name && !a.verdeckt) this.fort.push(Object.assign(a, { seit: Date.now() }));
     // 3. Namen bestimmen, bis genug Durchgänge übereinstimmen. Danach bleibt der Name, solange die Karte liegt.
     // Höchstens gut eine Viertelsekunde am Stück rechnen, der Rest folgt im nächsten Durchgang: so bleibt die Seite bedienbar.
     const ende = performance.now() + this.frist;
@@ -706,16 +718,18 @@ class Erkenner {
     Object.assign(spur, { name, img, fest: true, verdeckt: false, stimmen: { [name]: 3 } }); return e.m;
   }
   // Eine einzelne, gerade liegende Karte liefert den Maßstab des Feldes. Zwei gleiche Messungen, damit keine Hand gemessen wird.
-  messe(video, ecken, mass) {
+  // viele: Es liegen schon mehrere Karten da. Dann gilt die Größe, die am häufigsten vorkommt, denn zwei aneinanderliegende Karten haben fast die Form einer Karte.
+  messe(video, ecken, mass, viele = false) {
     const k = this.klein(this.hole(video, ecken, mass)); if (!this.leer || this.leerMass !== `${this.w}x${this.h}`) return null;
-    let neu = null;
-    for (const f of this.flecken(this.maske(k)).liste.sort((a, b) => b.n - a.n).slice(0, 4)) {
+    let neu = null; const moeglich = [];
+    for (const f of this.flecken(this.maske(k)).liste.sort((a, b) => b.n - a.n).slice(0, viele ? 30 : 4)) {
       if (f.n < 60 || f.x0 < 3 || f.y0 < 3 || f.x1 > this.w - 4 || f.y1 > this.h - 4) continue;
       const r = kleinstesRechteck(f.rand.slice()), b = Math.min(r.b, r.h) + 1, h = Math.max(r.b, r.h) + 1, v = b / h, mm = 2 / this.f; if (f.n / (b * h) < 0.8 || v < 0.5 || v > 0.95) continue;
       // Das Seitenverhältnis des Feldes ist aus dem Kamerabild bekannt, die Karte liefert nur den Maßstab. Passt ihre Form nicht dazu, beide Richtungen einzeln messen.
       const s = Math.sqrt(KARTE.b * KARTE.h / (b * h)) / mm, schief = Math.abs(v / (KARTE.b / KARTE.h) - 1) > 0.15, bb = f.x1 - f.x0 + 1, bh = f.y1 - f.y0 + 1; if (schief && (bb > bh || f.n / (bb * bh) < 0.8)) continue;
-      const n = schief ? { b: KARTE.b * this.w / bb, h: KARTE.h * this.h / bh } : { b: mass.b * s, h: mass.h * s }; if (n.b < 200 || n.b > 2000 || n.h < 150 || n.h > 2000) continue; neu = n; break;
+      const n = schief ? { b: KARTE.b * this.w / bb, h: KARTE.h * this.h / bh } : { b: mass.b * s, h: mass.h * s }; if (n.b < 200 || n.b > 2000 || n.h < 150 || n.h > 2000) continue; if (!viele) { neu = n; break; } if (!schief && (!moeglich.length || f.n > moeglich[0].n * 0.35)) moeglich.push({ ...n, n: f.n });
     }
+    if (moeglich.length) { const nah = a => moeglich.filter(b => Math.abs(a.b / b.b - 1) < 0.1), g = moeglich.map(nah).sort((a, b) => b.length - a.length || b[0].b - a[0].b)[0].sort((a, b) => a.b - b.b), m = g[g.length >> 1]; neu = { b: m.b, h: m.h }; }
     const alt = this.messung; this.messung = neu; if (!neu || !alt || Math.abs(alt.b / neu.b - 1) > 0.04 || Math.abs(alt.h / neu.h - 1) > 0.04) return null;
     this.messung = null; const leer = this.leer, aw = this.w, ah = this.h; this.hole(video, ecken, neu); this.w = this.W >> 1; this.h = this.H >> 1;
     this.leer = new Uint8Array(this.w * this.h * 3); this.leerMass = `${this.w}x${this.h}`; this.vorher = null; // Leerbild auf den neuen Maßstab bringen

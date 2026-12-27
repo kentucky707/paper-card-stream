@@ -1,5 +1,5 @@
 /* Fingergesten: der Ring auf dem Tisch füllt sich, solange die Geste gehalten wird */
-#geste{--p:0;position:absolute;left:50%;top:46%;z-index:27;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:10px;padding:18px 26px 14px;border-radius:14px;background:#2b0c12f2;border:2px solid var(--akzent);font-weight:650;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s,visibility .15s}#geste.da{opacity:1;visibility:visible}
+#geste{--p:0;position:absolute;left:50%;top:46%;z-index:27;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:10px;padding:18px 26px 14px;border-radius:14px;background:var(--schleier);border:2px solid var(--akzent);font-weight:650;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s,visibility .15s}#geste.da{opacity:1;visibility:visible}
 #geste i{width:92px;height:92px;border-radius:50%;background:conic-gradient(var(--akzent) calc(var(--p)*1turn),var(--linie) 0);-webkit-mask:radial-gradient(closest-side,#0000 68%,#000 70%);mask:radial-gradient(closest-side,#0000 68%,#000 70%)}
 #gesteninfo{margin:0}#gesteninfo.fehler{color:var(--warn)}
 @media(prefers-reduced-motion:reduce){#geste{transition:none}}
