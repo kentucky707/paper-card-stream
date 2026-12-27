@@ -15,7 +15,7 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 2. Zonen: richten sich nach der gemessenen Kartengröße. Verschieben an der Fläche, Größe ändern an allen Ecken und Kanten, dazu umbenennen, ausblenden, neue anlegen.
 3. Karten: leeres Feld merken, ohne Matte einmal eine einzelne Karte hinlegen (Maßstab), Deck wählen.
 
-**Meine Decks:** Decklisten mit Namen und Spielart speichern. Karten kommen einzeln über die Suche oder als eingefügte Textliste dazu, je Karte lassen sich Menge und gedruckte Ausgabe (Scryfall) wählen. Auf der Startseite ist das zuletzt gespielte Deck der gewählten Spielart vorausgewählt, im Spiel wechselst du es unter „3. Karten“. Die Decks liegen nur im Speicher dieses Browsers. „Exportieren“ und „Importieren“ übertragen sie als Datei auf ein anderes Gerät oder sichern sie.
+**Meine Decks:** Decklisten mit Namen und Spielart speichern. Karten kommen einzeln über die Suche oder als eingefügte Textliste dazu, je Karte lassen sich Menge und gedruckte Ausgabe (Scryfall) wählen. Auf der Startseite ist das zuletzt gespielte Deck der gewählten Spielart vorausgewählt, im Spiel wechselst du es unter „3. Karten“. Die Decks liegen nur im Speicher dieses Browsers. „Per Kamera einlesen“ erkennt einzelne Karten über das gekoppelte Handy oder die Kamera des Geräts, ohne Kosten und ohne Bilder zu verschicken. Neue Sets kennt es erst, wenn `werkzeug/verzeichnis.py` neu gelaufen ist. „Exportieren“ und „Importieren“ übertragen sie als Datei auf ein anderes Gerät oder sichern sie.
 
 **Erkennung:** läuft im Browser des Spielers, dem die Karten gehören. Verglichen wird nur mit der eigenen Deckliste. Karten müssen nicht einzeln zugeordnet werden. Leserichtung und ein farbiger Hüllenrand werden mitgeprüft. Offene oder falsche Karten antippen und benennen, das Aussehen wird gemerkt. Unerkannte Karten zeigt das digitale Spielbrett als Foto mit gestricheltem Rand, leeren Tisch nie. Lichtwechsel werden laufend herausgerechnet. Eine erkannte Karte wird verfolgt und behält Namen und Kennung, wenn sie getappt, verschoben oder kurz verdeckt wird. Standardländer erkennt die App am Manasymbol, die Illustration auf dem Spielbrett kann abweichen. Von Stapeln wird meist nur die oberste Karte erkannt.
 
@@ -30,6 +30,9 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 | `erkennung.js` | Findet Karten und vergleicht sie mit dem Deck |
 | `karten.js` | Deckliste und Kartenbilder von Scryfall |
 | `decks.js` | „Meine Decks“: speichern, auswählen, Export und Import |
+| `einlesen.js` | Karten per Kamera ins Deck aufnehmen |
+| `kartensuche.js` | Sucht eine gefilmte Karte unter allen Karten (läuft als Worker) |
+| `daten/karten.bin` | Fingerabdrücke aller Kartenbilder, erzeugt von `werkzeug/verzeichnis.py` |
 | `netz.js` | Räume und Verbindungen |
 | `matte.js` | Matte mit Eckmarkern als SVG |
 | `probe.js` | Probetisch mit simulierter Kamera |

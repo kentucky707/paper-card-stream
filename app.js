@@ -30,6 +30,15 @@ async function holeKamera(video) {
   s.getVideoTracks()[0].contentHint = 'detail'; return s;
 }
 
+// Kameras für das Einlesen von Decks. Das Handy koppelt am Code von „Allein testen“ und bleibt dafür verbunden.
+const scankamera = () => holeKamera({ facingMode: { ideal: 'environment' } }).catch(e => { throw new Error(kameraFehler(e)); });
+function scankopplung(beiBild) {
+  const code = gespeichert('solocode', null) || neuerCode(); speichere('solocode', code);
+  const netz = new Netz({ code, platz: 1, rolle: 'tisch', on: { status() { }, daten() { }, link: (w, an) => { if (an && w.rolle === 'kamera') netz.an(1, 'kamera', { t: 'hallo', name: $('name').value.trim() }); }, stream: (w, art, s) => { if (art === 'matte' && w.platz === 1) beiBild(s); } } });
+  const q = qrcode(0, 'M'); q.addData(link(code, 1, 'kamera')); q.make();
+  return { bild: q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }), code: `${code.slice(0, 4)} ${code.slice(4)} 1`, ende: () => netz.schliesse() };
+}
+
 /* ---------- Handy als Kamera ---------- */
 function kameraSeite(ziel) {
   $('start').hidden = true; $('kamera').hidden = false; document.title = 'Papiertisch Kamera';
@@ -416,7 +425,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     benenne();
   }
   function zeigeDeck(einzeln) {
-    Decks.oeffne({ modus: () => ich.modus, aktiv: () => deck?.id, waehle: d => { deckFest = true; nimmDeck(d); }, geaendert: d => { if (d && d.id === deck?.id) nimmDeck(d); } }, einzeln);
+    Decks.oeffne({ quellen: { video: () => video.eigen.readyState >= 2 ? video.eigen.srcObject : null, kamera: scankamera }, modus: () => ich.modus, aktiv: () => deck?.id, waehle: d => { deckFest = true; nimmDeck(d); }, geaendert: d => { if (d && d.id === deck?.id) nimmDeck(d); } }, einzeln);
   }
   // Deck wechseln: Karten des vorigen Decks vergessen. Nur umbenannt oder dasselbe Deck: alles bleibt, wie es ist.
   function nimmDeck(d) {
@@ -588,7 +597,7 @@ if (typeof altesSpiel?.deck === 'string') { deckFest = true; zeigeDeckwahl(altes
 $('deckteil').hidden = EINGEBETTET;
 $('deckauswahl').onchange = () => { deckFest = true; };
 $('neuteil').addEventListener('change', () => { if (!(deckFest && Decks.hole($('deckauswahl').value)?.modus === gewaehlt())) schlageVor(); });
-$('meinedecks').onclick = () => Decks.oeffne({ modus: () => startModus() || gewaehlt(), aktiv: () => $('deckauswahl').value, waehle: d => { deckFest = true; zeigeDeckwahl(d.id); }, geaendert: () => zeigeDeckwahl($('deckauswahl').value) });
+$('meinedecks').onclick = () => Decks.oeffne({ quellen: { kamera: scankamera, koppeln: scankopplung }, modus: () => startModus() || gewaehlt(), aktiv: () => $('deckauswahl').value, waehle: d => { deckFest = true; zeigeDeckwahl(d.id); }, geaendert: () => zeigeDeckwahl($('deckauswahl').value) });
 const los = o => { speichere('modus', gewaehlt()); const name = $('name').value.trim(); speichere('name', name); return spieltisch({ name: name || (o.probe ? 'Du' : `Spieler ${o.platz}`), modus: gewaehlt(), deck: Decks.hole($('deckauswahl').value), deckFest, ...o }); };
 const betrete = (code, platz) => { history.replaceState(null, '', link(code, platz)); return los({ code, platz }); };
 $('solo').onclick = () => { const code = gespeichert('solocode', null) || neuerCode(); speichere('solocode', code); return los({ solo: true, platz: 1, code }); }; // gleicher Code nach dem Neuladen, damit das Handy verbunden bleibt

@@ -112,8 +112,9 @@ const Decks = (() => {
 
   /* Ausgabe wählen: alle gedruckten Fassungen einer Karte */
   let drucklauf = 0;
-  function zeigeDrucke(zeile, k) {
-    const lauf = ++drucklauf; $('deckform').hidden = true; $('druckwahl').hidden = false; $('drucktitel').textContent = k.name; $('drucke').replaceChildren(); melde('Ausgaben werden geladen …');
+  let danach = null; // nach der Wahl zurück zum Einlesen statt zur Kartenliste
+  function zeigeDrucke(zeile, k, dann = null) {
+    danach = dann; const lauf = ++drucklauf; $('deckform').hidden = $('scan').hidden = true; $('druckwahl').hidden = false; $('drucktitel').textContent = k.name; $('drucke').replaceChildren(); melde('Ausgaben werden geladen …');
     let seite = 0, n = 0;
     const lade = async () => {
       $('druckmehr').hidden = true; let a = null; try { a = await frage(`/cards/search?unique=prints&order=released&page=${++seite}&q=${encodeURIComponent(`oracleid:${k.oracle_id || k.card_faces?.[0]?.oracle_id} game:paper`)}`); } catch { }
@@ -126,12 +127,21 @@ const Decks = (() => {
     };
     $('druckmehr').onclick = lade; lade();
   }
-  const zurueck = () => { drucklauf++; $('druckwahl').hidden = true; $('deckform').hidden = false; melde(''); };
+  const zurueck = gewaehlt => { drucklauf++; $('druckwahl').hidden = true; $(danach ? 'scan' : 'deckform').hidden = false; melde(''); danach?.(gewaehlt); };
   function nimmDruck(zeile, d) {
-    daten.set(`${d.set}/${d.collector_number}`.toLowerCase(), d); zurueck();
-    aendereText(z => { z[zeile.i] = alsZeile(zeile.anzahl, d); }); $('deckzeilen').children[[...deckzeilen($('deck').value)].findIndex(k => k.i === zeile.i)]?.scrollIntoView({ block: 'nearest' });
+    daten.set(`${d.set}/${d.collector_number}`.toLowerCase(), d);
+    aendereText(z => { z[zeile.i] = alsZeile(zeile.anzahl, d); }); zurueck(d); $('deckzeilen').children[[...deckzeilen($('deck').value)].findIndex(k => k.i === zeile.i)]?.scrollIntoView({ block: 'nearest' });
   }
-  $('druckzu').onclick = zurueck;
+  $('druckzu').onclick = () => zurueck();
+
+  /* Karten per Kamera einlesen */
+  const zeileVon = k => [...deckzeilen($('deck').value)].find(z => z.set === k.set && z.nr === k.collector_number);
+  $('deckscan').onclick = () => {
+    melde(''); $('deckform').hidden = true; $('scan').hidden = false;
+    Einlesen.starte({ ...W.quellen, plus: k => nimmKarte(k, true), minus: k => { const z = zeileVon(k); if (z) setzeAnzahl(z, z.anzahl - 1); }, anzahl: k => zeileVon(k)?.anzahl || 0, ausgabe: (k, dann) => { const z = zeileVon(k); if (z) zeigeDrucke(z, k, dann); } });
+  };
+  function scanEnde() { Einlesen.beende(); $('scan').hidden = true; $('deckform').hidden = false; zeigeTeil('karten'); melde('Prüf die Liste und tippe auf „Speichern“.'); }
+  $('scanfertig').onclick = scanEnde;
   // W: { modus(), aktiv(), waehle(deck), geaendert(deck) }; einzeln: nur eine Karte benennen anbieten
   function oeffne(w, einzeln) {
     W = w; melde(''); $('nureine').hidden = !einzeln; if (!$('deckdialog').open) $('deckdialog').showModal();
@@ -139,8 +149,9 @@ const Decks = (() => {
   }
   $('deckneu').onclick = () => bearbeite(null);
   $('deckzu').onclick = () => $('deckdialog').close();
+  $('deckdialog').addEventListener('close', () => { Einlesen.beende(); $('scan').hidden = true; });
   $('deckabbruch').onclick = () => { melde(''); if (liste().length) zeigeListe(); else $('deckdialog').close(); };
-  $('deckdialog').addEventListener('cancel', e => { if (e.target === $('deckdialog') && !$('druckwahl').hidden) { e.preventDefault(); zurueck(); } else if (e.target === $('deckdialog') && !$('deckform').hidden && stand() !== anfang) { e.preventDefault(); melde('Deine Änderungen sind noch nicht gespeichert. Tippe auf „Speichern“ oder „Abbrechen“.'); } });
+  $('deckdialog').addEventListener('cancel', e => { if (e.target !== $('deckdialog')) return; if (!$('druckwahl').hidden) { e.preventDefault(); zurueck(); } else if (!$('scan').hidden) { e.preventDefault(); scanEnde(); } else if (!$('deckform').hidden && stand() !== anfang) { e.preventDefault(); melde('Deine Änderungen sind noch nicht gespeichert. Tippe auf „Speichern“ oder „Abbrechen“.'); } });
   $('deckform').onsubmit = e => {
     e.preventDefault(); const text = $('deck').value, neu = !inArbeit;
     if (!zaehleKarten(text)) return melde('Füge zuerst deine Karten ein, eine Karte je Zeile.');

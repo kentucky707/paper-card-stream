@@ -78,11 +78,17 @@
   <form id="deckform" hidden><h3 id="deckformtitel">Neues Deck</h3>
     <div class="reihe"><label>Name<input id="deckname" maxlength="60" autocomplete="off" placeholder="Name des Decks"></label><label>Spielart<select id="deckmodus"><option value="standard">Standard</option><option value="commander">Commander</option></select></label></div>
     <div class="reihe" id="deckreiter"><button type="button" data-teil="karten">Karten</button><button type="button" data-teil="text">Liste einfügen</button></div>
-    <div id="deckkarten"><div class="reihe" id="deckplus"><label>Karte hinzufügen<input id="neuekarte" list="kartenvorschlag" autocomplete="off" placeholder="Kartenname"></label><datalist id="kartenvorschlag"></datalist><button type="button" id="karteplus">Hinzufügen</button></div>
+    <div id="deckkarten"><div class="reihe" id="deckplus"><label>Karte hinzufügen<input id="neuekarte" list="kartenvorschlag" autocomplete="off" placeholder="Kartenname"></label><datalist id="kartenvorschlag"></datalist><button type="button" id="karteplus">Hinzufügen</button><button type="button" id="deckscan">Per Kamera einlesen</button></div>
       <p id="deckzahl" class="klein"></p><ul id="deckzeilen"></ul></div>
     <div id="decktext"><p class="klein">Füge deine Liste als Text ein, zum Beispiel den Textexport von Moxfield, Archidekt oder ManaBox. Mit Setkürzel und Nummer übernimmt die App gleich deine Ausgabe.</p>
       <textarea id="deck" rows="11" aria-label="Deckliste" placeholder="1 Sol Ring&#10;1 Lightning Bolt (CLU) 141&#10;4 Forest"></textarea></div>
     <div class="reihe"><button class="haupt">Speichern</button><button type="button" id="deckabbruch">Abbrechen</button><button type="button" id="deckweg" class="still">Löschen</button></div></form>
+  <div id="scan" hidden><h3>Karten per Kamera einlesen</h3>
+    <div id="scanquelle"><div id="scankoppeln" class="zwei"><div id="scanqr"></div><div><p><b>Handy als Kamera:</b> Scanne den Code mit der Kamera-App und tippe am Handy auf „Kamera starten“.</p><p class="klein">Oder am Handy „Dieses Handy als Kamera verwenden“ wählen und diesen Kameracode eingeben:</p><p id="scancode" class="code"></p></div></div>
+      <button type="button" id="scankamera">Kamera dieses Geräts verwenden</button></div>
+    <div id="scanbild" hidden><video id="scanvideo" playsinline muted autoplay></video><svg id="scanrahmen" aria-hidden="true"></svg></div>
+    <p id="scanstatus" role="status"></p><div id="scankarte"></div><p id="scanzahl" class="klein"></p>
+    <button type="button" id="scanfertig" class="haupt">Fertig, zurück zum Deck</button></div>
   <div id="druckwahl" hidden><h3 id="drucktitel"></h3><p class="klein">Tippe auf die Ausgabe, die du besitzt. Kartenbilder: Scryfall.</p><div id="drucke"></div>
     <div class="reihe"><button type="button" id="druckmehr" hidden>Weitere Ausgaben laden</button><button type="button" id="druckzu">Zurück zum Deck</button></div></div>
   <p id="deckmeldung" role="status"></p><p id="deckinfo" role="status"></p><button id="nureine" class="still" hidden>Ohne Deckliste nur diese eine Karte benennen</button></dialog>
@@ -93,6 +99,6 @@
 <audio id="stimme" autoplay></audio>
 
 <script src="vendor/cv.js"></script><script src="vendor/aruco.js"></script><script src="vendor/peerjs.min.js"></script><script src="vendor/qrcode.js"></script>
-<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="erkennung.js"></script><script src="karten.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="app.js"></script>
+<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="erkennung.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="app.js"></script>
 <script src="nachschlag.js"></script>
 </body></html>
