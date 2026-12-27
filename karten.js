@@ -17,21 +17,36 @@ function liesDeckliste(text) {
   }
   return [...aus.values()].slice(0, 250);
 }
-const seiten = k => (k.image_uris ? [k] : k.card_faces || []).filter(s => BILD_OK.test(s.image_uris?.normal || '')).map(s => ({ name: k.name, img: s.image_uris.normal, klein: s.image_uris.small }));
+const seiten = k => (/^(placeholder|missing)$/.test(k.image_status) ? [] : k.image_uris ? [k] : k.card_faces || []).filter(s => BILD_OK.test(s.image_uris?.normal || '')).map(s => ({ name: k.name, img: s.image_uris.normal, klein: s.image_uris.small }));
 async function sucheKarte(name) {
   let k = await frage('/cards/named?fuzzy=' + encodeURIComponent(name));
   if (!k) k = (await frage('/cards/search?q=' + encodeURIComponent(`lang:any "${name.replace(/"/g, '')}"`)))?.data?.[0]; // auch deutsche Namen
+  // Bei übersetzten Karten fehlt oft ein gutes Bild: dann die englische Fassung nehmen, die Illustration ist dieselbe
+  if (k && k.lang !== 'en') k = await frage('/cards/named?exact=' + encodeURIComponent(k.name)) || k;
   return k && seiten(k).length ? k : null;
+}
+// Mittleres Aussehen der fünf Standardländer. Einmal laden, danach aus dem Speicher.
+async function ladeSymbole() {
+  let alt = null; try { alt = JSON.parse(localStorage.getItem('pt-symbole')); } catch { }
+  const text = m => btoa(String.fromCharCode(...m)), zahlen = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  if (alt) return Object.fromEntries(Object.entries(alt).map(([n, t]) => [n, zahlen(t)]));
+  const aus = {};
+  for (const n of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']) {
+    const a = await frage('/cards/search?order=released&unique=art&q=' + encodeURIComponent(`!${n} frame:2015 -is:fullart`)), t = (await Promise.all((a?.data || []).slice(0, 12).flatMap(seiten).map(s => ladeVorlage(s).catch(() => null)))).filter(Boolean);
+    if (t.length < 5) return {}; aus[n] = Uint8Array.from({ length: ZELLEN * 3 }, (_, i) => t.map(x => x.m[i]).sort((a, b) => a - b)[t.length >> 1]);
+  }
+  try { localStorage.setItem('pt-symbole', JSON.stringify(Object.fromEntries(Object.entries(aus).map(([n, m]) => [n, text(m)])))); } catch { } // ohne Speicher beim nächsten Mal neu laden
+  return aus;
 }
 async function ladeVorlage(s) {
   const img = new Image(); img.crossOrigin = 'anonymous'; img.src = s.klein; await img.decode();
   return { name: s.name, img: s.img, m: merkmalAusBild(img) };
 }
 // Lädt erst eine Fassung je Karte, danach im Hintergrund weitere Illustrationen.
-async function ladeDeck(text, { neu, stand, abbruch }) {
+async function ladeDeck(text, { neu, stand, abbruch, symbole }) {
   const liste = liesDeckliste(text), karten = [], fehlt = [];
   for (let i = 0; i < liste.length; i += 75) {
-    const teil = liste.slice(i, i + 75), a = await frage('/cards/collection', { identifiers: teil.map(k => k.set && k.nr ? { set: k.set, collector_number: k.nr } : { name: k.name }) });
+    const teil = liste.slice(i, i + 75), a = await frage('/cards/collection', { identifiers: teil.map(k => k.set && k.nr ? { set: k.set, collector_number: k.nr } : /^(Plains|Island|Swamp|Mountain|Forest)$/i.test(k.name) ? { name: k.name, set: 'm21' } : { name: k.name }) });
     karten.push(...(a?.data || [])); for (const f of a?.not_found || []) fehlt.push(f.name || `${f.set} ${f.collector_number}`);
   }
   const offen = []; for (const n of fehlt) { const k = await sucheKarte(n); if (k) karten.push(k); else offen.push(n); }
@@ -39,11 +54,16 @@ async function ladeDeck(text, { neu, stand, abbruch }) {
   const lade = async s => { try { neu(await ladeVorlage(s)); n++; } catch { } };
   for (let i = 0; i < alle.length && !abbruch(); i += 8) { await Promise.all(alle.slice(i, i + 8).map(lade)); stand(`${Math.min(i + 8, alle.length)} von ${alle.length} Kartenbildern geladen`); }
   const grund = `${karten.length} Karten bereit${offen.length ? `. Nicht gefunden: ${offen.join(', ')}` : ''}`; stand(grund);
+  if (symbole && karten.some(k => LAND.test(k.name))) symbole(await ladeSymbole().catch(() => ({})));
+  // Passende Spielsteine stehen selten in der Deckliste, Scryfall nennt sie bei den Karten
+  const steine = [...new Map(karten.flatMap(k => k.all_parts || []).filter(t => t.component === 'token').map(t => [t.name + t.type_line, t.id])).values()].slice(0, 75);
+  if (steine.length) { const a = await frage('/cards/collection', { identifiers: steine.map(id => ({ id })) }).catch(() => null); await Promise.all((a?.data || []).flatMap(seiten).filter(s => !da.has(s.klein)).map(s => { da.add(s.klein); return lade(s); })); }
   for (const [i, k] of karten.entries()) {
-    if (abbruch()) return; if (!k.oracle_id || /Basic Land/.test(k.type_line || '')) continue;
+    if (abbruch()) return karten; if (!k.oracle_id || /Basic Land/.test(k.type_line || '')) continue;
     const a = await frage(`/cards/search?unique=art&q=${encodeURIComponent('oracleid:' + k.oracle_id)}`).catch(() => null);
     const mehr = (a?.data || []).slice(0, 12).flatMap(seiten).filter(s => !da.has(s.klein)); mehr.forEach(s => da.add(s.klein)); await Promise.all(mehr.map(lade));
     stand(`${grund}. Weitere Illustrationen: ${i + 1} von ${karten.length}`);
   }
   stand(`${grund}. ${n} Bilder zum Vergleichen.`);
+  return karten;
 }
