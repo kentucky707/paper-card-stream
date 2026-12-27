@@ -369,11 +369,19 @@ class Erkenner {
     const best = {}, [mx, my] = mitteVon(q);
     for (const l of [q, kopfueber(q)]) for (const a of ANTEILE) for (const [dx, dy] of [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) {
       const n = l.map(([x, y]) => [x + dx, y + dy]), e = this.merkmal(n, null, a);
-      for (const k of namen) { const p = symbolGleich(e.m, this.symbole[k]); if (!best[k] || p > best[k].p) best[k] = { p, q: l, a }; }
+      for (const k of namen) { const p = symbolGleich(e.m, this.symbole[k]); if (!best[k] || p > best[k].p) best[k] = { p, q: l, a, dx, dy }; }
     }
-    const [[n, b], [, z]] = Object.entries(best).sort((x, y) => y[1].p - x[1].p); const fremd = !da.has(n), v = da.get(n) || this.laender[n]; // Standardländer erkennt die App auch, wenn sie in der Deckliste fehlen
+    // Sitzt der Umriss etwas daneben, die beiden besten Symbole noch genauer einpassen
+    const rang = () => Object.entries(best).sort((x, y) => y[1].p - x[1].p); if (rang()[0][1].p < 0.55) return null;
+    for (const [k, b] of rang().slice(0, 2)) for (let n = 0, weiter = true; weiter && n < 7; n++) {
+      weiter = false; const { dx, dy } = b; for (const [i, j] of [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]]) { const p = symbolGleich(this.merkmal(b.q.map(([x, y]) => [x + dx + i, y + dy + j]), null, b.a).m, this.symbole[k]); if (p > b.p + 0.003) { Object.assign(b, { p, dx: dx + i, dy: dy + j }); weiter = true; } }
+    }
+    const [[n, b], [, z]] = rang();
     const blass = n === 'Plains'; // das helle Sonnensymbol gleicht einem leeren Textfeld
-    return v && b.p > (blass ? 0.82 : fremd ? 0.76 : 0.7) && b.p - z.p > (blass ? 0.2 : fremd ? 0.18 : 0.12) ? { v, q: b.q, p: Math.max(0.82, b.p), abstand: 0.2, sicht: 1, anteil: b.a, land: true } : null;
+    const klar = b.p > (blass ? 0.82 : fremd ? 0.76 : 0.7) && b.p - z.p > (blass ? 0.2 : fremd ? 0.18 : 0.12);
+    // Totenkopf und Baum sind sich ähnlich: passt ein Symbol fast vollkommen, genügt ein kleinerer Vorsprung
+    const genau = !blass && b.p > 0.84 && b.p - z.p > 0.04 && 1 - b.p < 0.65 * (1 - z.p);
+    return v && (klar || genau) ? { v, q: b.q, p: Math.max(0.82, b.p), abstand: 0.2, sicht: 1, anteil: b.a, land: true } : null;
   }
   // Teilweise verdeckte Karten müssen deutlicher passen als frei liegende.
   sicher(t) { return !!t && (t.sicht < 0.9 ? t.p > 0.68 && t.abstand > 0.2 : t.p > 0.63 && t.abstand > 0.17 || t.p > 0.8 && t.abstand > 0.1); }
