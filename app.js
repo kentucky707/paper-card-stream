@@ -43,12 +43,13 @@ function kameraSeite(ziel) {
     };
     return;
   }
+  let langsam = false; setTimeout(() => { langsam = true; status(); }, 12000);
   let strom, name = '', lage = 'Verbinde mit deinem Spieltisch …', fehler = ''; const tische = {};
   const status = () => {
     const mein = tische[ziel.platz], gegen = tische[3 - ziel.platz];
     $('kamtitel').textContent = name ? `Kamera von ${name}` : 'Dieses Handy ist die Kamera';
     $('kamtext').textContent = strom ? 'Lass diese Seite offen und häng das Handy über deinen Tisch. Weiter geht es am anderen Gerät.' : 'Es filmt nur deinen Tisch. Gespielt wird am anderen Gerät.';
-    $('kamstatus').textContent = fehler || lage || (!mein ? 'Dein Spieltisch ist nicht erreichbar. Lass die Seite dort offen.' : !strom ? '✓ Mit deinem Spieltisch verbunden. Tippe jetzt auf „Kamera starten“.' : `✓ Das Bild läuft zu deinem Tisch${gegen ? ' und zu deinem Mitspieler' : ''}.`);
+    $('kamstatus').textContent = fehler || lage || (!mein ? `Suche deinen Spieltisch. Lass die Seite dort offen.${langsam ? ` Klappt es nicht: beide Geräte ins selbe WLAN bringen und VPN ausschalten.${navigator.brave ? ' In Brave außerdem auf das Löwen-Symbol tippen und den Schutz für diese Seite ausschalten.' : ''}` : ''}` : !strom ? '✓ Mit deinem Spieltisch verbunden. Tippe jetzt auf „Kamera starten“.' : `✓ Das Bild läuft zu deinem Tisch${gegen ? ' und zu deinem Mitspieler' : ''}.`);
   };
   const netz = new Netz({ code: ziel.code, platz: ziel.platz, rolle: 'kamera', on: {
     status: (s, f) => { lage = s === 'bereit' ? '' : s === 'belegt' ? 'An diesem Tisch ist schon eine andere Kamera verbunden. Schließ sie dort, ein neuer Versuch läuft …' : `Keine Verbindung (${f}). Neuer Versuch läuft …`; status(); },
@@ -501,10 +502,11 @@ const los = o => { const name = $('name').value.trim(); speichere('name', name);
 const betrete = (code, platz) => { history.replaceState(null, '', link(code, platz)); return los({ code, platz }); };
 $('solo').onclick = () => { const code = gespeichert('solocode', null) || neuerCode(); speichere('solocode', code); return los({ solo: true, platz: 1, code }); }; // gleicher Code nach dem Neuladen, damit das Handy verbunden bleibt
 $('probe').onclick = () => los({ probe: true, platz: 1, code: 'PROBE' });
-$('alskamera').onclick = () => kameraSeite();
+// Wer mit dem Handy die Adresse seines eigenen Spieltischs öffnet, koppelt es ohne Code. Bei einer Einladung ist offen, wessen Tisch gemeint ist: dann mit Code.
+$('alskamera').onclick = () => einladung.code.length === 8 && einladung.platz === 1 ? location.assign(link(einladung.code, 1, 'kamera')) : kameraSeite();
 if (einladung.code.length === 8 && einladung.rolle === 'kamera') kameraSeite(einladung);
 else if (einladung.code.length === 8) {
-  $('neu').textContent = 'Mitspielen'; for (const id of ['codeteil', 'solo', 'probe', 'alskamera']) $(id).hidden = true;
+  $('neu').textContent = 'Mitspielen'; for (const id of ['codeteil', 'solo', 'probe']) $(id).hidden = true;
   $('starttitel').textContent = einladung.platz === 2 ? 'Du bist zum Spiel eingeladen' : 'Zurück an deinen Tisch';
   $('startform').onsubmit = e => { e.preventDefault(); betrete(einladung.code, einladung.platz); };
 } else {
