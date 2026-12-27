@@ -2,12 +2,12 @@
 
 Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite ohne eigenen Server.
 
-**Online stellen:** Den ganzen Ordner auf einen Webspace mit https legen, zum Beispiel per Drag-and-drop bei Netlify Drop. Ohne https geben Browser die Kamera nicht frei.
+**Online stellen:** Netlify veröffentlicht den Hauptordner dieses Repositorys unverändert, ohne Build-Schritt (`netlify.toml`). Jeder andere Webspace mit https geht auch. Ohne https geben Browser die Kamera nicht frei.
 
 **Spielen:** Am Laptop „Neues Spiel eröffnen“, QR-Code mit dem Handy scannen, Einladungslink ans Gegenüber schicken. Das Gegenüber koppelt sein eigenes Handy genauso.
 
 **Feld einrichten („Mein Feld“):**
-1. Feld: Ohne Matte ist das ganze Kamerabild dein Feld. Mit gedruckter Matte oder Eckmarkern richtet es sich selbst aus.
+1. Feld: Ohne Matte ist das ganze Kamerabild dein Feld. „Bild drehen“ dreht das Kamerabild in Vierteldrehungen (hochkant ankommende Bilder werden automatisch quer gelegt), Ecken, Kanten, Mittelpunkt und „Feld ±1°“ richten das Feld genau aus. Danach leeres Feld und Kartengröße neu erfassen. Mit gedruckter Matte oder Eckmarkern richtet es sich selbst aus.
 2. Zonen: ziehen, umbenennen, ausblenden, neue anlegen.
 3. Karten: leeres Feld merken, ohne Matte einmal eine einzelne Karte gerade hinlegen (Maßstab), Deckliste laden.
 
