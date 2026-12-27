@@ -3,7 +3,7 @@ const Gesicht = {
   // tun: melde(daten), sende(stream), stoppe(), pause(ja), name(), notiz(text), fehler(e), lies(k, sonst), merke(k, wert)
   baue(tun) {
     const $ = id => document.getElementById(id), kasten = $('gesichter'), bild = $('gesichtbild'), deins = $('gegnergesicht'), meins = $('meingesicht');
-    let strom = null, stromDa = false, duAn = false, zu = false, lauf = 0, platz = tun.lies('gesichtplatz', null);
+    let strom = null, stromDa = false, wartet = false, duAn = false, zu = false, lauf = 0, platz = tun.lies('gesichtplatz', null);
     if (![platz?.x, platz?.y, platz?.b].every(Number.isFinite)) platz = null;
 
     /* Lage: angedockt in der Seitenleiste oder frei verschoben, dann immer ganz im Fenster */
@@ -32,31 +32,30 @@ const Gesicht = {
       kasten.hidden = !da || zu; $('gesichtzeigen').hidden = !da || !zu;
       deins.hidden = !duAn; meins.hidden = !strom; kasten.classList.toggle('beide', duAn && !!strom);
       $('gesichttext').textContent = !duAn ? `Du, ${name} ohne Webcam` : stromDa ? name : `Bild von ${name} kommt …`;
-      $('gesicht').textContent = strom ? 'Webcam ausschalten' : 'Webcam einschalten'; $('gesicht').setAttribute('aria-pressed', !!strom);
-      $('gesichtwahl').parentElement.hidden = !strom || $('gesichtwahl').options.length < 2;
+      $('gesicht').textContent = strom ? 'Webcam ausschalten' : wartet ? 'Nicht mehr warten' : 'Webcam einschalten'; $('gesicht').setAttribute('aria-pressed', !!strom || wartet);
     };
     const stand = () => tun.melde({ t: 'gesicht', an: !!strom, will: !zu });
     const blende = z => { zu = z; stand(); male(); };
     $('gesichtaus').onclick = () => blende(true); $('gesichtzeigen').onclick = () => blende(false);
 
-    /* Eigene Webcam */
-    const aus = () => { lauf++; strom?.getTracks().forEach(t => t.stop()); strom = meins.srcObject = null; tun.stoppe(); };
-    async function an(geraet) {
-      const nr = ++lauf, wunsch = geraet || tun.lies('gesichtkamera', ''); $('gesicht').disabled = true;
+    /* Eigene Webcam: immer genau die gewählte, siehe geraete.js */
+    const kamera = new Geraet({ art: 'video', schluessel: 'gesichtkamera', wahl: $('gesichtwahl'), info: $('gesichtinfo'), lies: tun.lies, merke: tun.merke, wunsch: { width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 30 } },
+      gewechselt: () => { if (strom || wartet) { aus(); an(); } }, zurueck: () => { if (wartet) an(); } });
+    const aus = () => { lauf++; wartet = false; strom?.getTracks().forEach(t => { t.onended = null; t.stop(); }); strom = meins.srcObject = null; tun.stoppe(); };
+    async function an() {
+      const nr = ++lauf; $('gesicht').disabled = true;
       try {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error('keine Kamera');
-        const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 30 }, ...(wunsch ? { deviceId: { ideal: wunsch } } : { facingMode: 'user' }) } });
+        const s = await kamera.hole();
         if (nr !== lauf) return s.getTracks().forEach(t => t.stop());
         const spur = s.getVideoTracks()[0]; spur.contentHint = 'motion';
-        spur.onended = () => { if (strom !== s) return; aus(); stand(); male(); tun.notiz('Die Webcam wurde getrennt'); };
-        strom = s; zu = false; meins.srcObject = s; meins.play().catch(() => { }); tun.sende(s); stand();
-        const alle = (await navigator.mediaDevices.enumerateDevices()).filter(g => g.kind === 'videoinput');
-        $('gesichtwahl').replaceChildren(...alle.map((g, i) => new Option(g.label || `Kamera ${i + 1}`, g.deviceId, false, g.deviceId === spur.getSettings().deviceId)));
-      } catch (e) { tun.notiz(`Webcam: ${tun.fehler(e)}`); stand(); }
-      finally { $('gesicht').disabled = false; male(); }
+        spur.onended = () => { if (strom !== s) return; const name = spur.label; aus(); wartet = true; kamera.vermisst(name); stand(); male(); tun.notiz('Die Webcam wurde getrennt'); };
+        strom = s; wartet = zu = false; meins.srcObject = s; meins.play().catch(() => { }); tun.sende(s); stand();
+      } catch (e) {
+        if (nr !== lauf) return;
+        wartet = e.name === 'GeraetFehlt'; if (!wartet) kamera.melde(tun.fehler(e)); tun.notiz(wartet ? 'Webcam nicht gefunden' : `Webcam: ${tun.fehler(e)}`); stand();
+      } finally { if (nr === lauf) { $('gesicht').disabled = false; male(); } }
     }
-    $('gesicht').onclick = () => { if (!strom) return an(); aus(); stand(); male(); };
-    $('gesichtwahl').onchange = e => { const id = e.target.value; tun.merke('gesichtkamera', id); aus(); an(id); };
+    $('gesicht').onclick = () => { if (!strom && !wartet) return an(); if (wartet) kamera.melde(''); aus(); stand(); male(); };
 
     deins.onplaying = () => { stromDa = true; male(); };
     const leere = () => { stromDa = duAn = false; deins.srcObject = null; };

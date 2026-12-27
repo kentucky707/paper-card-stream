@@ -61,7 +61,9 @@
     <button id="beginnt" class="still" hidden></button>
     <div class="reihe"><button id="wuerfel">W20 würfeln</button><button id="muenze">Münze werfen</button></div>
     <div class="reihe"><button id="ton" class="still">Mikrofon einschalten</button><button id="gesicht" class="still">Webcam einschalten</button></div>
-    <label class="gesichtwahl" hidden>Kamera für den Videochat<select id="gesichtwahl"></select></label>
+    <details class="geraete" id="geraete"><summary>Webcam und Mikrofon wählen</summary>
+      <label>Webcam für dein Gesicht<select id="gesichtwahl"></select></label><p id="gesichtinfo" role="status" hidden></p>
+      <label>Mikrofon<select id="tonwahl"></select></label><p id="toninfo" role="status" hidden></p></details>
     <button id="gesichtzeigen" class="still" hidden>Videochat wieder einblenden</button>
     <button id="partie" class="still">Nächste Partie</button>
     <p id="messung" hidden></p>
@@ -116,7 +118,7 @@
 <audio id="stimme" autoplay></audio>
 
 <script src="vendor/cv.js"></script><script src="vendor/aruco.js"></script><script src="vendor/peerjs.min.js"></script><script src="vendor/qrcode.js"></script>
-<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="gesicht.js"></script><script src="pfeile.js"></script><script src="app.js"></script>
+<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="geraete.js"></script><script src="gesicht.js"></script><script src="pfeile.js"></script><script src="app.js"></script>
 <script src="nachschlag.js"></script>
 <script src="marken.js"></script>
 </body></html>

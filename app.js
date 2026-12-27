@@ -110,7 +110,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   ich.modus = startmodus; delete ich.deck; // die Deckwahl geht den Mitspieler nichts an
   ich.name = name || ich.name;
   let du = null, zug = alt?.zug || { platz: 1, nr: 1 }, netz = null, probetische = [];
-  if (solo) { du = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'partie', 'ton', 'gesicht', 'einladen']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
+  if (solo) { du = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'partie', 'ton', 'gesicht', 'geraete', 'einladen']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
   const video = {}; for (const w of ['gegner', 'eigen']) video[w] = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
   const S = { sicht: 'gegner', art: 'digital', geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null, meins: lies('meinsicht', true) };
 
@@ -714,11 +714,14 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   /* Schritt für Schritt durch die Einrichtung */
   // Mikrofon und Webcam merkt sich die App nur für dieses Spiel, damit nach dem Neuladen beides wieder angeht.
   const hk = `hoeren-${code}-${platz}`, hoer = lies(hk, {}), hoerMerken = d => { Object.assign(hoer, d); merke(hk, hoer); };
-  let ton = null, duTon = null, tonFehler = false;
+  let ton = null, duTon = null, tonFehler = false, tonStartet = false;
+  const mikro = probe || solo ? null : new Geraet({ art: 'audio', schluessel: 'mikrofon', wahl: $('tonwahl'), info: $('toninfo'), lies, merke, wunsch: { echoCancellation: true, noiseSuppression: true }, gewechselt: async () => { if (ton) { tonAus(); await tonAn(); } } });
   function tonStand() { $('ton').textContent = ton ? 'Mikrofon ausschalten' : 'Mikrofon einschalten'; $('ton').setAttribute('aria-pressed', !!ton); netz?.daten({ t: 'ton', an: !!ton }); anzeigen(); anleitung(); }
   async function tonAn() {
-    if (ton) return;
-    try { ton = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); tonFehler = false; } catch { tonFehler = true; notiz('Mikrofon ist nicht freigegeben'); return anleitung(); }
+    if (ton || tonStartet) return; tonStartet = true;
+    try { ton = await mikro.hole(); tonFehler = false; }
+    catch (e) { const f = e.name; tonFehler = f === 'NotAllowedError'; const t = tonFehler ? 'Mikrofon ist nicht freigegeben' : f === 'NotReadableError' ? 'Das Mikrofon wird gerade von einer anderen App benutzt' : 'Mikrofon nicht gefunden'; if (f !== 'GeraetFehlt') mikro.melde(t); notiz(t); return anleitung(); }
+    finally { tonStartet = false; }
     ton.getTracks()[0].onended = () => { tonAus(); notiz('Das Mikrofon wurde getrennt'); };
     netz.sende('ton', ton, w => w.rolle === 'tisch'); hoerMerken({ ton: true }); tonStand();
   }
@@ -815,7 +818,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     ich.ecken = [[0.12, 0.1], [0.9, 0.12], [0.96, 0.93], [0.05, 0.9]];
     const warte = async v => { while (v.readyState < 2) await new Promise(r => setTimeout(r, 50)); };
     await warte(video.eigen); await warte(video.gegner); er.merkeLeer(video.eigen, ich.ecken, ich.mass); erGegner.merkeLeer(video.gegner, du.ecken, du.mass); probetische.forEach(p => p.male());
-    $('einladen').textContent = 'Beenden'; $('ton').hidden = $('gesicht').hidden = $('koppeln').hidden = $('hilfe').hidden = true;
+    $('einladen').textContent = 'Beenden'; $('ton').hidden = $('gesicht').hidden = $('geraete').hidden = $('koppeln').hidden = $('hilfe').hidden = true;
   }
   $('einladen').onclick = () => { if (!probe) return $('einladedialog').showModal(); probetische.forEach(p => p.stopp()); location.reload(); };
   $('koppeln').onclick = () => $('dialog').showModal(); $('einladzu').onclick = () => $('einladedialog').close();
