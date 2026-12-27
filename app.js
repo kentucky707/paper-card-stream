@@ -41,7 +41,7 @@ function scankopplung(beiBild) {
 
 /* ---------- Handy als Kamera ---------- */
 function kameraSeite(ziel) {
-  $('start').hidden = true; $('kamera').hidden = false; document.title = 'Papiertisch Kamera';
+  $('start').hidden = true; $('kamera').hidden = false; document.title = 'Tafelrunde Kamera';
   $('kamfalsch').onclick = () => location.assign(location.pathname);
   if (!ziel) { // ohne Link: Code vom Spieltisch eintippen
     $('kamtext').textContent = 'Am Gerät, an dem du spielst, steht unter „Kamera verbinden“ ein Kameracode.';
@@ -753,7 +753,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     $('flaeche').classList.toggle('ichdran', amZug());
     $('zug').textContent = amZug() ? 'Zug beenden' : `${gegnername()} ist am Zug`; $('zug').disabled = !amZug();
     zurueckKnopf(); $('beginnt').hidden = solo || !du || !zug.start; $('beginnt').textContent = amZug() ? `Lieber ${gegnername()} beginnen lassen` : 'Lieber selbst beginnen';
-    if (!probe) document.title = du && lage.tisch && amZug() ? '● Du bist am Zug' : 'Papiertisch';
+    if (!probe) document.title = du && lage.tisch && amZug() ? '● Du bist am Zug' : 'Tafelrunde';
   }
   // Kurze Ansage quer über dem Tisch
   let ansageUhr; function sage(t, eigen) { const a = $('ansage'); clearTimeout(ansageUhr); a.className = ''; void a.offsetWidth; a.textContent = t; a.className = `da${eigen ? ' eigen' : ''}`; ansageUhr = setTimeout(() => { a.className = ''; }, 2000); }

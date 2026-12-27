@@ -1,6 +1,6 @@
 // Verbindung über WebRTC. Ein Raum hat zwei Tische (Platz 1 und 2) und je eine Handykamera.
 // Handykamera -> beide Tische (Bild). Tisch 2 -> Tisch 1 (Spielstand). Sprache und Webcam (Videochat) gehen in beide Richtungen.
-const PRAEFIX = 'papiertisch-';
+const PRAEFIX = 'papiertisch-'; // früherer Name der App, bleibt wie bei Speicher und Sicherungsdatei, damit Gespeichertes und Verbindungen weiter passen
 class Netz {
   constructor({ code, platz, rolle, on }) {
     Object.assign(this, { code, platz, rolle, on, links: {}, medien: {}, empfang: {}, pausiert: {}, zu: false });

@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-KOPF = {'User-Agent': 'Papiertisch/1.0', 'Accept': '*/*'}
+KOPF = {'User-Agent': 'Tafelrunde/1.0', 'Accept': '*/*'}
 KEINE_DECKKARTEN = {'token', 'double_faced_token', 'emblem', 'art_series'}
 
 
