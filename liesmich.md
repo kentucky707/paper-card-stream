@@ -12,7 +12,7 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 
 **Feld einrichten („Mein Feld“):**
 1. Feld: Ohne Matte ist das ganze Kamerabild dein Feld. „Bild drehen“ dreht das Kamerabild in Vierteldrehungen (hochkant ankommende Bilder werden automatisch quer gelegt), Ecken, Kanten, Mittelpunkt und „Feld ±1°“ richten das Feld genau aus. Danach leeres Feld und Kartengröße neu erfassen. Mit gedruckter Matte oder Eckmarkern richtet es sich selbst aus.
-2. Zonen: richten sich nach der gemessenen Kartengröße. Verschieben an der Fläche, Größe ändern an allen Ecken und Kanten, dazu umbenennen, ausblenden, neue anlegen.
+2. Zonen: richten sich nach der gemessenen Kartengröße. Verschieben an der Fläche, Größe ändern an allen Ecken und Kanten, dazu umbenennen, ausblenden, neue anlegen. „An Karten anpassen“ legt die Zonen um die Karten, die schon auf dem Tisch liegen, und lässt sie folgen, bis du selbst eine Zone ziehst oder zum Tisch wechselst. Der Kartenrücken am Rand wird zur Bibliothek, daneben liegen Friedhof und Exil, die Kartenarten aus dem Deck benennen die Reihen. Stimmt eine Zuordnung nicht, die Zone antippen und „Platz tauschen mit …“ wählen. „Vorherige Zonen“ nimmt das Anpassen zurück. Der Tisch muss dafür nicht leer sein: In der Anleitung gibt es dazu „Karten liegen schon“.
 3. Karten: leeres Feld merken, ohne Matte einmal eine einzelne Karte hinlegen (Maßstab), Deck wählen.
 
 **Meine Decks:** Decklisten mit Namen und Spielart speichern. Karten kommen einzeln über die Suche oder als eingefügte Textliste dazu, je Karte lassen sich Menge und gedruckte Ausgabe (Scryfall) wählen. Auf der Startseite ist das zuletzt gespielte Deck der gewählten Spielart vorausgewählt, im Spiel wechselst du es unter „3. Karten“. Die Decks liegen nur im Speicher dieses Browsers. „Per Kamera einlesen“ erkennt einzelne Karten über das gekoppelte Handy oder die Kamera des Geräts, ohne Kosten und ohne Bilder zu verschicken. Neue Sets kennt es erst, wenn `werkzeug/verzeichnis.py` neu gelaufen ist. Gelöschte Decks bleiben 30 Tage im Papierkorb. Auf Wunsch hält die App in Chrome und Edge eine selbst gewählte Sicherungsdatei aktuell, zum Beispiel im OneDrive-Ordner, und liest sie beim Start ein. Je Deck gewinnt die neuere Fassung, bei widersprüchlichen Änderungen bleiben beide. „Exportieren“ und „Importieren“ übertragen sie als Datei auf ein anderes Gerät oder sichern sie.
@@ -48,6 +48,7 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 | Datei | Aufgabe |
 |---|---|
 | `geo.js` | Zonenvorlagen, Entzerrung, Anordnung der Kacheln |
+| `zonenlage.js` | Legt die Zonen nach den liegenden Karten |
 | `bild.js` | Zeichnet das entzerrte Bild (WebGL) |
 | `erkennung.js` | Findet Karten und vergleicht sie mit dem Deck |
 | `karten.js` | Deckliste und Kartenbilder von Scryfall |

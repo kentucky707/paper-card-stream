@@ -590,16 +590,18 @@ class Erkenner {
     Object.assign(spur, { name, img, fest: true, verdeckt: false, stimmen: { [name]: 3 } }); return e.m;
   }
   // Eine einzelne, gerade liegende Karte liefert den Maßstab des Feldes. Zwei gleiche Messungen, damit keine Hand gemessen wird.
-  messe(video, ecken, mass) {
+  // viele: Es liegen schon mehrere Karten da. Dann gilt die Größe, die am häufigsten vorkommt, denn zwei aneinanderliegende Karten haben fast die Form einer Karte.
+  messe(video, ecken, mass, viele = false) {
     const k = this.klein(this.hole(video, ecken, mass)); if (!this.leer || this.leerMass !== `${this.w}x${this.h}`) return null;
-    let neu = null;
-    for (const f of this.flecken(this.maske(k)).liste.sort((a, b) => b.n - a.n).slice(0, 4)) {
+    let neu = null; const moeglich = [];
+    for (const f of this.flecken(this.maske(k)).liste.sort((a, b) => b.n - a.n).slice(0, viele ? 30 : 4)) {
       if (f.n < 60 || f.x0 < 3 || f.y0 < 3 || f.x1 > this.w - 4 || f.y1 > this.h - 4) continue;
       const r = kleinstesRechteck(f.rand.slice()), b = Math.min(r.b, r.h) + 1, h = Math.max(r.b, r.h) + 1, v = b / h, mm = 2 / this.f; if (f.n / (b * h) < 0.8 || v < 0.5 || v > 0.95) continue;
       // Das Seitenverhältnis des Feldes ist aus dem Kamerabild bekannt, die Karte liefert nur den Maßstab. Passt ihre Form nicht dazu, beide Richtungen einzeln messen.
       const s = Math.sqrt(KARTE.b * KARTE.h / (b * h)) / mm, schief = Math.abs(v / (KARTE.b / KARTE.h) - 1) > 0.15, bb = f.x1 - f.x0 + 1, bh = f.y1 - f.y0 + 1; if (schief && (bb > bh || f.n / (bb * bh) < 0.8)) continue;
-      const n = schief ? { b: KARTE.b * this.w / bb, h: KARTE.h * this.h / bh } : { b: mass.b * s, h: mass.h * s }; if (n.b < 200 || n.b > 2000 || n.h < 150 || n.h > 2000) continue; neu = n; break;
+      const n = schief ? { b: KARTE.b * this.w / bb, h: KARTE.h * this.h / bh } : { b: mass.b * s, h: mass.h * s }; if (n.b < 200 || n.b > 2000 || n.h < 150 || n.h > 2000) continue; if (!viele) { neu = n; break; } if (!schief && (!moeglich.length || f.n > moeglich[0].n * 0.35)) moeglich.push({ ...n, n: f.n });
     }
+    if (moeglich.length) { const nah = a => moeglich.filter(b => Math.abs(a.b / b.b - 1) < 0.1), g = moeglich.map(nah).sort((a, b) => b.length - a.length || b[0].b - a[0].b)[0].sort((a, b) => a.b - b.b), m = g[g.length >> 1]; neu = { b: m.b, h: m.h }; }
     const alt = this.messung; this.messung = neu; if (!neu || !alt || Math.abs(alt.b / neu.b - 1) > 0.04 || Math.abs(alt.h / neu.h - 1) > 0.04) return null;
     this.messung = null; const leer = this.leer, aw = this.w, ah = this.h; this.hole(video, ecken, neu); this.w = this.W >> 1; this.h = this.H >> 1;
     this.leer = new Uint8Array(this.w * this.h * 3); this.leerMass = `${this.w}x${this.h}`; this.vorher = null; // Leerbild auf den neuen Maßstab bringen
