@@ -24,6 +24,21 @@ const VORLAGEN = {
   ],
 };
 
+// Zonen passend zur gemessenen Größe des Feldes: jede Zone fasst mindestens eine ganze Karte in Hülle.
+const ZONE_MIN = { b: 72, h: 97 };
+function passendeZonen(art, mass) {
+  const v = VORLAGEN[art] || VORLAGEN.commander, g = 4, B = mass.b, H = mass.h, zh = ZONE_MIN.h, zb = ZONE_MIN.b;
+  const jeSpalte = Math.max(1, Math.floor((H - g) / (zh + g))), wichtig = ['Bibliothek', 'Friedhof', 'Kommandeur', 'Exil', 'Zauber', 'Spielsteine'];
+  const platz = Math.max(1, Math.floor(B * 0.36 / (zb + g))) * jeSpalte, stapel = v.filter(z => z.art !== 'feld').sort((a, b) => wichtig.indexOf(a.name) - wichtig.indexOf(b.name)).slice(0, platz), spalten = Math.ceil(stapel.length / jeSpalte);
+  const links = spalten > 1 ? Math.floor(spalten / 2) : 0, rechts = spalten - links, zone = (name, a, x, y, w, h) => ({ name, art: a, x: x / B, y: y / H, w: Math.min(w, B) / B, h: Math.min(h, H) / H }), aus = [];
+  const reihen = Math.min(v.filter(z => z.art === 'feld').length, Math.max(1, Math.floor((H - g) / (zh + g)))), namen = reihen === 3 ? v.filter(z => z.art === 'feld').map(z => z.name) : reihen === 2 ? ['Kreaturen', 'Länder und Übriges'] : ['Spielfeld'];
+  const x0 = g + links * (zb + g), fb = B - x0 - g - rechts * (zb + g), fh = (H - g * (reihen + 1)) / reihen;
+  namen.forEach((n, i) => aus.push(zone(n, 'feld', x0, g + i * (fh + g), fb, fh)));
+  const sh = Math.min(fh > zh ? Math.max(zh, (H - g * (jeSpalte + 1)) / jeSpalte) : zh, 120);
+  stapel.forEach((z, i) => { const s = Math.floor(i / jeSpalte), x = s < rechts ? B - (s + 1) * (zb + g) : g + (s - rechts) * (zb + g); aus.push(zone(z.name, 'stapel', x, g + (i % jeSpalte) * (sh + g), zb, sh)); });
+  return aus;
+}
+
 // 3x3-Matrix (zeilenweise), die vier Punkte `von` auf vier Punkte `nach` abbildet.
 function homographie(von, nach) {
   const A = [];
