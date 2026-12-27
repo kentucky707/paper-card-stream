@@ -3,6 +3,7 @@
 <title>Papiertisch</title>
 <meta name="claude:search" content="Papiertisch ist eine Oberfläche, um Sammelkartenspiele mit echten Papierkarten aus der Ferne zu spielen. Eine Handykamera filmt die Spielmatte, das Bild wird entzerrt und nach Zonen geordnet angezeigt, dazu Lebenspunkte, Zeiger, Lupe und Zoneneditor. Dunkelroter Spieltisch, ähnlich einem Webcam-Spieltisch.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="marken.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="nachschlag.css"></head><body>
 
@@ -37,7 +38,7 @@
 </main>
 
 <main id="tisch" hidden>
-  <header><strong>Papiertisch</strong><nav id="reiter"><button data-sicht="gegner">Gegner</button><button data-sicht="eigen">Mein Feld</button></nav>
+  <header><strong>Papiertisch</strong><nav id="reiter"><button data-sicht="gegner">Gegner</button><button data-sicht="eigen">Mein Feld</button><button data-sicht="eigen" data-eigen="marken">Tokens und Counter</button></nav>
     <span id="netzstatus" role="status"></span><button id="hilfe">Anleitung</button><button id="koppeln">Kamera verbinden</button><button id="einladen">Mitspieler einladen</button></header>
   <section id="mitte">
     <div id="anleitung" hidden></div>
@@ -80,4 +81,5 @@
 <script src="vendor/cv.js"></script><script src="vendor/aruco.js"></script><script src="vendor/peerjs.min.js"></script><script src="vendor/qrcode.js"></script>
 <script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="erkennung.js"></script><script src="karten.js"></script><script src="netz.js"></script><script src="app.js"></script>
 <script src="nachschlag.js"></script>
+<script src="marken.js"></script>
 </body></html>

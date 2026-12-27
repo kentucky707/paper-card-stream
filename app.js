@@ -88,7 +88,7 @@ function pruefeSpieler(s) { // Daten vom Gegenüber nie ungeprüft übernehmen
 
 function pruefeKarten(d) {
   const z = v => Number.isFinite(v);
-  return { karten: (Array.isArray(d.k) ? d.k : []).slice(0, 120).filter(k => k && z(k.x) && z(k.y) && z(k.w) && Number.isInteger(k.id)).map(k => ({ id: k.id, name: gekuerzt(k.name, 100), img: BILD_OK.test(k.img || '') ? k.img : null, getappt: !!k.getappt, x: k.x, y: k.y, w: k.w, lage: zahl(k.lage, 0, 20, 0) })),
+  return { karten: (Array.isArray(d.k) ? d.k : []).slice(0, 120).filter(k => k && z(k.x) && z(k.y) && z(k.w) && Number.isInteger(k.id)).map(k => ({ id: k.id, name: gekuerzt(k.name, 100), img: BILD_OK.test(k.img || '') ? k.img : null, getappt: !!k.getappt, x: k.x, y: k.y, w: k.w, lage: zahl(k.lage, 0, 20, 0), ...Marken.zusatz(k) })), marken: Marken.pruefeListe(d.m),
     rest: (Array.isArray(d.r) ? d.r : []).slice(0, 80).filter(r => Array.isArray(r) && r.length === 4 && r.every(z)) };
 }
 
@@ -114,7 +114,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
 
   /* Brett zeichnen */
   const brett = $('brett'), bild = new Bild(brett.querySelector('canvas')), lupenbild = new Bild($('lupe').querySelector('canvas'));
-  let teile = [], planStand = '';
+  let teile = [], planStand = '', marken = null; // marken: eigene Tokens und Counter, siehe marken.js
   const einpassen = (W, H, v) => { const w = Math.min(W, H * v), h = w / v; return [(W - w) / 2, (H - h) / 2, w, h]; };
   const besitzer = () => S.sicht === 'gegner' ? du : ich;
   const roh = () => S.sicht === 'eigen' && S.eigen === 'ecken';
@@ -131,11 +131,11 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
   function zoneFuer(zonen, x, y) { let best = -1, dm = 1e9; zonen.forEach((z, i) => { const dx = Math.max(z.x - x, 0, x - z.x - z.w), dy = Math.max(z.y - y, 0, y - z.y - z.h), e = dx * dx + dy * dy; if (e < dm) { dm = e; best = i; } }); return best; }
   function plane() {
     const W = brett.clientWidth, H = brett.clientHeight, p = besitzer(), v = video[S.sicht], hat = v.videoWidth > 0;
-    const stand = JSON.stringify([W, H, p?.zonen, roh() && [ich.ecken, ich.dreh], S.sicht, S.art, S.eigen, S.wahl, S.dreh, p?.mass, S.art === 'digital' && [p?.stand, p?.einr, fotos.size], S.sicht === 'gegner' && p && S.art !== 'matte' && sichtZonen(p), S.sicht === 'eigen' && S.eigen === 'karten' && funde, hat, v.videoWidth, v.videoHeight]);
+    const stand = JSON.stringify([W, H, p?.zonen, roh() && [ich.ecken, ich.dreh], S.sicht, S.art, S.eigen, S.wahl, S.dreh, p?.mass, S.art === 'digital' && [p?.stand, p?.einr, fotos.size], S.sicht === 'gegner' && p && S.art !== 'matte' && sichtZonen(p), S.sicht === 'eigen' && ['karten', 'marken'].includes(S.eigen) && funde, S.eigen === 'marken' && marken?.stand, hat, v.videoWidth, v.videoHeight]);
     if (stand === planStand || ziehen) return; planStand = stand;
     const dpr = Math.min(2, devicePixelRatio || 1), c = bild.canvas; c.width = W * dpr; c.height = H * dpr;
     $('unten').replaceChildren(); if (S.sicht !== 'gegner' || S.art !== 'digital' || !hat) zeigeDigital([]);
-    const R = $('rahmen'); R.querySelectorAll(':scope>:not(.ping)').forEach(e => e.remove());
+    const R = $('rahmen'); R.replaceChildren();
     $('leer').textContent = hat ? '' : S.sicht === 'eigen' ? 'Noch kein Bild von deiner Matte. Über „Kamera verbinden“ dein Handy koppeln.' : du ? `${du.name} ist da. Das Kamerabild fehlt noch.` : 'Noch niemand gegenüber. Über „Mitspieler einladen“ den Link schicken.';
     teile = []; if (!hat || !p) return;
     const lage = (e, x, y, w, h) => { Object.assign(e.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }); return e; };
@@ -197,7 +197,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
       return;
     }
     p.zonen.forEach((z, i) => {
-      const x = dreh ? 1 - z.x - z.w : z.x, y = dreh ? 1 - z.y - z.h : z.y, bearb = S.sicht === 'eigen';
+      const x = dreh ? 1 - z.x - z.w : z.x, y = dreh ? 1 - z.y - z.h : z.y, bearb = S.sicht === 'eigen' && S.eigen !== 'marken';
       if (z.aus && !bearb) return;
       const e = lage(el('div', { className: `zone innen${bearb ? ' bearbeiten' : ''}${bearb && i === S.wahl ? ' gewaehlt' : ''}` }, el('b', { textContent: z.name + (z.aus ? ' (ausgeblendet)' : '') })), d[0] + x * d[2], d[1] + y * d[3], z.w * d[2], z.h * d[3]);
       if (bearb) {
@@ -214,23 +214,44 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
       }
       R.append(e);
     });
+    if (S.sicht === 'eigen' && S.eigen === 'marken') zeigeMarken(R, d, p.mass, lage);
+  }
+  // Eigenes Feld mit virtuellen Tokens über dem Livebild. Antippen öffnet das Menü, Tokens lassen sich ziehen.
+  function zeigeMarken(R, d, mass, lage) {
+    const b = 63 / mass.b * d[2], h = 88 / mass.h * d[3];
+    for (const s of er.spuren) {
+      const quer = Math.abs(Math.sin(s.w)) > 0.7, bb = quer ? 88 / mass.b * d[2] : b, hh = quer ? 63 / mass.h * d[3] : h, auf = e => { e.preventDefault(); marken.menueKarte(s); };
+      const f = lage(el('button', { type: 'button', className: 'fund still', ariaLabel: `Counter auf ${s.name || 'unbenannte Karte'}`, title: s.name || 'Noch nicht erkannte Karte', onpointerdown: auf, onclick: auf }), d[0] + s.x / mass.b * d[2] - bb / 2, d[1] + s.y / mass.h * d[3] - hh / 2, bb, hh);
+      const a = Marken.auflage({ m: marken.counter(s.id) }, b); a.style.inset = 0; f.append(a); R.append(f);
+    }
+    for (const t of marken.tokens()) {
+      const bb = t.getappt ? h : b, hh = t.getappt ? b : h, ort = q => lage(e, d[0] + q.x * d[2] - bb / 2, d[1] + q.y * d[3] - hh / 2, bb, hh); let gezogen = false;
+      const bild = el('img', { className: 'karte token', alt: '' }); if (t.img) bild.src = t.img; Object.assign(bild.style, { width: b + 'px', height: h + 'px', transform: `translate(-50%,-50%) rotate(${t.getappt ? 90 : 0}deg)` });
+      const a = Marken.auflage(t, b); a.style.inset = 0;
+      const e = el('button', { type: 'button', className: 'eigentoken', ariaLabel: `Token ${t.name}`, title: t.name, onclick: () => { if (!gezogen) marken.menueToken(t.id); gezogen = false; } }, bild, a);
+      zieh(e, (dx, dy) => { if (gezogen || Math.hypot(dx, dy) > 6) { gezogen = true; const q = marken.bewege(t.id, t.x + dx / d[2], t.y + dy / d[3]); if (q) ort(q); } }, () => { gezogen = false; }, () => { if (gezogen) marken.abgelegt(t.id); });
+      R.append(ort(t));
+    }
   }
   // Digitales Feld: erkannte Karten als Scryfall-Bild, nicht erkannte als eigenes Foto. Das Livebild erscheint hier nie.
-  const kartenBilder = new Map();
+  const kartenBilder = new Map(), auflagen = new Map();
   const kachelFuer = (x, y) => { const i = zoneFuer(besitzer().zonen.filter(z => !z.aus), x, y); return teile.find(t => t.z?.nr === i); };
   function zeigeDigital(karten) {
     const da = new Set();
     for (const k of karten) {
       const t = kachelFuer(k.x, k.y); if (!t) continue; da.add(k.id);
       let e = kartenBilder.get(k.id); if (!e) { e = el('img', { className: 'karte' }); kartenBilder.set(k.id, e); $('digital').append(e); }
-      const src = k.name ? k.img : fotos.get(k.id); e.className = k.name ? 'karte' : 'karte offen'; e.alt = k.name || 'Noch nicht erkannte Karte'; e.title = e.alt; if (src) { if (e.getAttribute('src') !== src) e.src = src; } else e.removeAttribute('src');
+      const src = k.name ? k.img : fotos.get(k.id); e.className = k.token ? 'karte token' : k.name ? 'karte' : 'karte offen'; e.alt = k.name || 'Noch nicht erkannte Karte'; e.title = e.alt; if (src) { if (e.getAttribute('src') !== src) e.src = src; } else e.removeAttribute('src');
       const s = t.d[2] / (t.r[2] * du.mass.b), b = 63 * s, h = 88 * s; let u = (k.x - t.r[0]) / t.r[2], v = (k.y - t.r[1]) / t.r[3], w = k.w;
       // Ruhiges Spielbrett: Karten liegen genau gerade oder genau quer, auch wenn sie auf dem Tisch schief liegen
       w = k.getappt ? (Math.sin(w) < 0 ? -1 : 1) * Math.PI / 2 : Math.cos(w) < 0 ? Math.PI : 0;
       if (S.dreh) { u = 1 - u; v = 1 - v; w += Math.PI; }
       Object.assign(e.style, { width: b + 'px', height: h + 'px', left: t.d[0] + u * t.d[2] - b / 2 + 'px', top: t.d[1] + v * t.d[3] - h / 2 + 'px', transform: `rotate(${w}rad)`, zIndex: 20 - k.lage });
+      const inhalt = JSON.stringify([k.m, k.n, k.token && [k.name, k.img, k.wert], Math.round(b)]); let a = auflagen.get(k.id); // Counter stehen aufrecht, auch auf getappten Karten
+      if (a?.inhalt !== inhalt) { a?.e.remove(); a = { inhalt, e: Marken.auflage(k, b) }; auflagen.set(k.id, a); e.after(a.e); }
+      const bb = k.getappt ? h : b, hh = k.getappt ? b : h; Object.assign(a.e.style, { width: bb + 'px', height: hh + 'px', left: t.d[0] + u * t.d[2] - bb / 2 + 'px', top: t.d[1] + v * t.d[3] - hh / 2 + 'px', zIndex: 20 - k.lage });
     }
-    for (const [id, e] of kartenBilder) if (!da.has(id)) { e.remove(); kartenBilder.delete(id); }
+    for (const [id, e] of kartenBilder) if (!da.has(id)) { e.remove(); kartenBilder.delete(id); auflagen.get(id)?.e.remove(); auflagen.delete(id); }
     if (karten.length) for (const id of fotos.keys()) if (!da.has(id)) fotos.delete(id);
   }
   const reste = () => (du.rest || []).flatMap(q => [kachelFuer(q[0] + q[2] / 2, q[1] + q[3] / 2)].filter(Boolean).flatMap(t => {
@@ -248,7 +269,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
     });
   }
   function rahmenbild() {
-    requestAnimationFrame(rahmenbild); plane();
+    requestAnimationFrame(rahmenbild); plane(); zeigeZeiger();
     const v = video[S.sicht], p = besitzer(), dpr = Math.min(2, devicePixelRatio || 1), fein = { hell: S.hell, scharf: S.scharf ? 0.7 : 0 };
     if (!teile.length || v.readyState < 2) { if (!teile.length) bild.zeichne(null); }
     else bild.zeichne(v, roh() ? eckenZuH(gedreht(GANZES_BILD, ich.dreh)) : eckenZuH(p.ecken), (S.sicht === 'gegner' && S.art === 'digital' ? [] : teile).map(t => ({ r: t.r, d: t.d.map(n => n * dpr) })), { ...fein, hell: S.sicht === 'gegner' ? S.hell : 1, dreh: S.dreh && S.sicht === 'gegner' });
@@ -260,24 +281,38 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
 
   /* Zeigen und Lupe */
   let zurueck; // nach dem Hinweis auf die eigene Matte wieder zum Gegner wechseln
-  function ping(sicht, x, y) {
-    if (S.sicht !== sicht || roh()) { if (sicht !== 'eigen') return; const v = S.sicht; S.sicht = 'eigen'; S.eigen = 'zonen'; reiter(); plane(); if (v === 'gegner') { clearTimeout(zurueck); zurueck = setTimeout(() => { if (S.sicht === 'eigen' && !ziehen) { S.sicht = 'gegner'; reiter(); } }, 3500); } }
-    for (const t of teile) {
-      let u = (x - t.r[0]) / t.r[2], v = (y - t.r[1]) / t.r[3]; if (u < 0 || v < 0 || u > 1 || v > 1) continue;
-      if (S.dreh && sicht === 'gegner') { u = 1 - u; v = 1 - v; }
-      const e = el('div', { className: 'ping' }); e.style.left = t.d[0] + u * t.d[2] + 'px'; e.style.top = t.d[1] + v * t.d[3] + 'px'; $('rahmen').append(e); setTimeout(() => e.remove(), 3000); return;
+  // Je Feld höchstens eine Markierung. Sie haftet an der Karte und bleibt, bis man sie wegnimmt.
+  const zeiger = { gegner: null, eigen: null }, zeigerbild = el('div', { className: 'zeiger', hidden: true }); $('rahmen').after(zeigerbild);
+  function markiere(sicht, z) { // z = null nimmt die Markierung weg
+    const gleich = z && zeiger[sicht] && z.id !== null && z.id === zeiger[sicht].id; zeiger[sicht] = z; if (!z || gleich || sicht === 'gegner') return;
+    if (S.sicht !== 'eigen' || roh()) { const v = S.sicht; S.sicht = 'eigen'; S.eigen = 'marken'; reiter(); if (v === 'gegner') { clearTimeout(zurueck); zurueck = setTimeout(() => { if (S.sicht === 'eigen' && !ziehen && !document.querySelector('dialog[open]')) { S.sicht = 'gegner'; reiter(); } }, 3500); } }
+  }
+  const sendeZeiger = () => { const z = zeiger.gegner; netz?.daten(z ? { t: 'ping', x: z.x, y: z.y, id: z.id } : { t: 'ping', weg: 'dein' }); };
+  function zeigeZeiger() { // in jedem Bild, damit die Markierung der Karte folgt
+    for (const sicht of ['gegner', 'eigen']) {
+      const z = zeiger[sicht]; if (!z || z.id === null) continue; const p = sicht === 'gegner' ? du : ich;
+      const k = sicht === 'gegner' ? (du?.karten || []).find(k => k.id === z.id) : z.id < 0 ? marken.tokens().find(t => t.id === z.id) : er.spuren.filter(s => s.id === z.id).map(s => ({ x: s.x / p.mass.b, y: s.y / p.mass.h, getappt: Math.abs(Math.sin(s.w)) > 0.7 }))[0];
+      if (k) { z.x = k.x; z.y = k.y; z.quer = !!k.getappt; z.fehlt = 0; } else if (Date.now() - (z.fehlt ||= Date.now()) > 5000) zeiger[sicht] = null; // Karte ist weg
     }
+    const z = zeiger[S.sicht], p = besitzer(); let t = null;
+    if (z && p && !roh()) t = S.sicht === 'gegner' && S.art === 'digital' ? kachelFuer(z.x, z.y) : teile.find(t => z.x >= t.r[0] && z.y >= t.r[1] && z.x <= t.r[0] + t.r[2] && z.y <= t.r[1] + t.r[3]);
+    zeigerbild.hidden = !t; if (!t) return;
+    let u = (z.x - t.r[0]) / t.r[2], v = (z.y - t.r[1]) / t.r[3]; if (S.dreh && S.sicht === 'gegner') { u = 1 - u; v = 1 - v; }
+    const s = t.d[2] / (t.r[2] * p.mass.b), karte = z.id !== null, b = karte ? (z.quer ? 88 : 63) * s + 10 : 56, h = karte ? (z.quer ? 63 : 88) * s + 10 : 56;
+    zeigerbild.classList.toggle('kreis', !karte); Object.assign(zeigerbild.style, { width: b + 'px', height: h + 'px', left: t.d[0] + u * t.d[2] - b / 2 + 'px', top: t.d[1] + v * t.d[3] - h / 2 + 'px' });
   }
   brett.addEventListener('click', e => {
-    if (S.sicht === 'eigen') return;
+    if (S.sicht === 'eigen') { if (zeiger.eigen && S.eigen === 'marken' && !e.target.closest('button')) { markiere('eigen', null); netz?.daten({ t: 'ping', weg: 'mein' }); } return; }
     const b = brett.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top;
     for (const t of teile) {
       let u = (px - t.d[0]) / t.d[2], v = (py - t.d[1]) / t.d[3]; if (u < 0 || v < 0 || u > 1 || v > 1) continue;
       if (S.dreh) { u = 1 - u; v = 1 - v; }
       const x = t.r[0] + u * t.r[2], y = t.r[1] + v * t.r[3];
-      if (S.geste === 'zeigen') { ping('gegner', x, y); netz?.daten({ t: 'ping', x, y }); } else { S.lupe = { sicht: 'gegner', x, y, dreh: S.dreh }; $('lupe').hidden = false; $('kartenbild').hidden = true; $('suchinfo').textContent = '';
-        const k = S.art === 'digital' && (du.karten || []).find(k => { const dx = (x - k.x) * du.mass.b, dy = (y - k.y) * du.mass.h, c = Math.cos(k.w), s = Math.sin(k.w); return Math.abs(dx * c + dy * s) < 32 && Math.abs(dy * c - dx * s) < 44; });
-        if (k?.img) { $('kartenbild').src = k.img; $('kartenbild').alt = k.name; $('kartenbild').hidden = false; $('suchinfo').textContent = k.name + (probe ? '' : '. Quelle: Scryfall'); } $('lupe').scrollIntoView({ block: 'nearest' }); }
+      const treffer = (du.karten || []).filter(k => { const dx = Math.abs(x - k.x) * du.mass.b, dy = Math.abs(y - k.y) * du.mass.h; return dx < (k.getappt ? 44 : 32) && dy < (k.getappt ? 32 : 44); }), k = treffer.reduce((a, q) => !a || q.lage <= a.lage ? q : a, null); // die oberste
+      if (S.geste === 'zeigen') { // dieselbe Karte oder eine freie Fläche antippen nimmt die Markierung weg
+        markiere('gegner', zeiger.gegner && (k ? k.id === zeiger.gegner.id : true) ? null : { x, y, id: k ? k.id : null }); sendeZeiger();
+      } else { S.lupe = { sicht: 'gegner', x, y, dreh: S.dreh }; $('lupe').hidden = false; $('kartenbild').hidden = true; $('suchinfo').textContent = '';
+        if (S.art === 'digital' && k?.img) { $('kartenbild').src = k.img; $('kartenbild').alt = k.name; $('kartenbild').hidden = false; $('suchinfo').textContent = k.name + (probe ? '' : '. Quelle: Scryfall'); } if (S.art === 'digital' && k?.m?.length) $('suchinfo').textContent += `${k.img ? '. ' : `${k.name || 'Karte'}. `}Counter: ${Marken.text(k.m)}`; $('lupe').scrollIntoView({ block: 'nearest' }); }
       return;
     }
   });
@@ -292,9 +327,13 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
     if (S.sicht === 'gegner') {
       const r = el('input', { type: 'range', min: 0.7, max: 2, step: 0.05, value: S.hell, oninput: e => S.hell = +e.target.value });
       W.replaceChildren(knopf('Digitales Spielbrett', S.art === 'digital', neu(() => { S.art = 'digital'; })), knopf('Live nach Zonen', S.art === 'zonen', neu(() => { S.art = 'zonen'; })), knopf('Live ganzes Feld', S.art === 'matte', neu(() => S.art = 'matte')), el('span', { className: 'abstand' }),
-        knopf('Auf Karte zeigen', S.geste === 'zeigen', neu(() => { S.geste = 'zeigen'; S.lupe = null; $('lupe').hidden = true; })), knopf('Lupe', S.geste === 'lupe', neu(() => S.geste = 'lupe')), el('span', { className: 'abstand' }),
+        Object.assign(knopf('Auf Karte zeigen', S.geste === 'zeigen', neu(() => { S.geste = 'zeigen'; S.lupe = null; $('lupe').hidden = true; })), { title: 'Karte antippen markiert sie bei euch beiden. Noch einmal oder auf eine freie Fläche tippen nimmt die Markierung weg.' }), knopf('Lupe', S.geste === 'lupe', neu(() => S.geste = 'lupe')), el('span', { className: 'abstand' }),
         knopf('Drehen', S.dreh, neu(() => S.dreh = !S.dreh)), knopf('Schärfen', S.scharf, neu(() => S.scharf = !S.scharf)), el('label', {}, 'Helligkeit', r));
       return;
+    }
+    if (S.eigen === 'marken') {
+      let sicher = false; const weg = knopf('Alles abräumen', null, () => { if (!sicher) { sicher = true; weg.textContent = 'Wirklich alles abräumen?'; return; } marken.raeumeAb(); werkzeug(); });
+      return W.replaceChildren(Object.assign(knopf('Token auflegen', null, marken.token), { className: 'haupt' }), knopf('Counter auf mich', null, marken.menueSpieler), knopf('Tokens enttappen', null, marken.enttappe), weg, el('span', { className: 'hinweis', textContent: 'Tippe eine Karte oder ein Token an, um Counter aufzulegen. Tokens kannst du verschieben. Dein Gegner sieht alles auf seinem digitalen Spielbrett.' }));
     }
     const teil = [knopf('1. Feld', S.eigen === 'ecken', neu(() => S.eigen = 'ecken')), knopf('2. Zonen', S.eigen === 'zonen', neu(() => S.eigen = 'zonen')), knopf('3. Karten', S.eigen === 'karten', neu(() => S.eigen = 'karten')), el('span', { className: 'abstand' })];
     if (S.eigen === 'ecken') {
@@ -323,8 +362,8 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
     }
     W.replaceChildren(...teil); karteninfo();
   }
-  const reiter = () => { for (const b of $('reiter').children) b.setAttribute('aria-current', b.dataset.sicht === S.sicht); planStand = ''; werkzeug(); };
-  $('reiter').onclick = e => { clearTimeout(zurueck); if (e.target.dataset.sicht) { S.sicht = e.target.dataset.sicht; reiter(); } };
+  const reiter = () => { for (const b of $('reiter').children) b.setAttribute('aria-current', b.dataset.sicht === S.sicht && !!b.dataset.eigen === (S.sicht === 'eigen' && S.eigen === 'marken')); planStand = ''; werkzeug(); };
+  $('reiter').onclick = e => { clearTimeout(zurueck); if (e.target.dataset.sicht) { S.sicht = e.target.dataset.sicht; if (e.target.dataset.eigen) S.eigen = e.target.dataset.eigen; else if (S.sicht === 'eigen' && S.eigen === 'marken') S.eigen = 'karten'; reiter(); } };
 
   // Nach jeder Änderung am Feld stimmen Leerbild und Kartengröße nicht mehr.
   function neuerMassstab() { er.leer = null; er.spuren = []; er.rest = []; if (!ich.matte) ich.gemessen = false; formatSchaetzen(); planStand = ''; }
@@ -382,11 +421,17 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
   // Ausgeblendete Zonen verlassen das Gerät nicht als Kartendaten.
   const packe = (e, p) => {
     const m = p.mass, zu = (x, y) => p.zonen.some(z => z.aus && x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h), r3 = n => Math.round(n * 1000) / 1000;
-    const k = e.spuren.map(s => ({ id: s.id, name: s.name || '', img: s.img, getappt: !!s.getappt, x: r3(s.x / m.b), y: r3(s.y / m.h), w: Math.round(s.w * 50) / 50, lage: s.lage })).filter(s => !zu(s.x, s.y));
+    const k = e.spuren.map(s => ({ id: s.id, name: s.name || '', img: s.img, getappt: !!s.getappt, x: r3(s.x / m.b), y: r3(s.y / m.h), w: Math.round(s.w * 50) / 50, lage: s.lage, ...(p === ich && { m: marken.counter(s.id) }) })).concat(p === ich ? marken.tokens() : []).filter(s => !zu(s.x, s.y));
     const r = e.rest.map(q => [r3(q[0] / m.b), r3(q[1] / m.h), r3(q[2] / m.b), r3(q[3] / m.h)]).filter(q => !zu(q[0] + q[2] / 2, q[1] + q[3] / 2));
-    return { t: 'karten', k, r };
+    return { t: 'karten', k, r, m: p === ich ? marken.spieler() : [] };
   };
-  const nimm = d => { du.karten = d.karten; du.rest = d.rest; du.stand = (du.stand || 0) + 1; };
+  function verschicke() { // Karten, Tokens und Counter ans Gegenüber, sobald sich etwas geändert hat
+    const d = packe(er, ich), s = JSON.stringify(d); schickeFotos(er, d, (id, u) => { netz?.daten({ t: 'foto', id, u }); if (solo) nimmFoto(id, u); });
+    if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm({ karten: d.k, rest: d.r, marken: d.m }); }
+  }
+  marken = Marken.neu({ er, ich, online: !EINGEBETTET, notiz, lies: () => lies(`marken-${code}-${platz}`, null), merke: m => merke(`marken-${code}-${platz}`, m), geaendert: () => verschicke(), korrigiere: s => frageKarte(s),
+    zeigeGegner: n => { netz?.daten({ t: 'karte', name: n }); notiz(`Dem Gegner gezeigt: ${n}`); }, spielerNeu: () => anzeigen() });
+  const nimm = d => { const neu = JSON.stringify(d.marken) !== JSON.stringify(du.marken); du.marken = d.marken; if (neu) anzeigen(); du.karten = d.karten; du.rest = d.rest; du.stand = (du.stand || 0) + 1; };
   const FOTO_OK = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,40000}$/, gesendet = new Set(); // je Karte und Lage ein Foto
   const nimmFoto = (id, u) => { if (Number.isInteger(id) && FOTO_OK.test(u) && (fotos.has(id) || fotos.size < 60)) { fotos.set(id, u); if (du) du.stand = (du.stand || 0) + 1; } };
   function schickeFotos(e, d, an) { for (const k of d.k) if (!k.name) { const s = e.spuren.find(q => q.id === k.id), nr = `${s.id}:${s.ebene}`; if (gesendet.has(nr) || s.fehlt) continue; gesendet.add(nr); an(s.id, e.foto(s)); } }
@@ -396,7 +441,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
     if (v.readyState >= 2) {
       bildlage(v);
       if (!ich.matte && !ich.gemessen) { if (formatSchaetzen()) { planStand = ''; melde(); } if (er.bereit) { const m = er.messe(v, ich.ecken, ich.mass); if (m) { ich.mass = m; ich.gemessen = true; leerSichern(); if (!erledigt[zk('eigen')]) ich.zonen = passendeZonen(ich.modus, m); notiz('Kartengröße gemessen'); melde(); planStand = ''; } } }
-      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { const d = packe(er, ich), s = JSON.stringify(d); schickeFotos(er, d, (id, u) => { netz?.daten({ t: 'foto', id, u }); if (solo) nimmFoto(id, u); }); funde = JSON.stringify(er.spuren.map(q => [q.id, q.name, Math.round(q.x), Math.round(q.y), Math.round(q.w * 5), Math.round(q.y)])); if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm({ karten: d.k, rest: d.r }); } }
+      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { marken.abgleich(); verschicke(); funde = JSON.stringify(er.spuren.map(q => [q.id, q.name, Math.round(q.x), Math.round(q.y), Math.round(q.w * 5), Math.round(q.y)])); }
       karteninfo();
     }
     anleitung();
@@ -455,6 +500,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
         el('div', { className: 'neben' }, ...ZAEHLER.filter(([k]) => (eigen || p?.[k]) && (k !== 'kommandeur' || ich.modus === 'commander')).map(([k, n]) => el('div', {}, el('span', { textContent: n }), ...(eigen ? [kn(k, -1, n)] : []), el('strong', { textContent: p[k] }), ...(eigen ? [kn(k, 1, n)] : [])))));
     };
     bau($('pgegner'), du, false); bau($('pich'), ich, true);
+    for (const [wo, m] of [[$('pgegner'), du?.marken], [$('pich'), marken.spieler()]]) if (m?.length) wo.append(el('div', { className: 'spielermarken' }, ...Marken.chips(m)));
     $('zug').textContent = zug.platz === platz ? 'Zug beenden' : `${du?.name || 'Gegner'} ist am Zug`; $('zug').disabled = zug.platz !== platz;
   }
   $('zug').onclick = () => { zug = { platz: 3 - platz, nr: zug.nr + 1 }; melde(); anzeigen(); if (probe) setTimeout(() => { zug = { platz, nr: zug.nr + 1 }; anzeigen(); }, 3000); };
@@ -521,14 +567,15 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
   else if (!probe) {
     netz = new Netz({ code, platz, rolle: 'tisch', on: {
       status: (s, f) => { lage.peer = s; lage.fehler = s === 'bereit' ? '' : s === 'belegt' ? 'Dieser Platz ist schon besetzt. Neuer Versuch läuft …' : `Keine Verbindung (${f}). Neuer Versuch läuft …`; status(); },
-      link: (w, an) => { if (w.rolle === 'tisch') { lage.tisch = an; if (an) { netz.daten({ t: 'stand', s: ich, zug }); letzteKarten = ''; gesendet.clear(); } notiz(an ? 'Gegner verbunden' : 'Verbindung zum Gegner unterbrochen'); } else if (w.platz === platz) { lage.handy = an; if (an) netz.an(platz, 'kamera', { t: 'hallo', name: ich.name }); else lage.kam = false; } status(); },
+      link: (w, an) => { if (w.rolle === 'tisch') { lage.tisch = an; if (an) { netz.daten({ t: 'stand', s: ich, zug }); letzteKarten = ''; gesendet.clear(); verschicke(); if (zeiger.gegner) sendeZeiger(); } notiz(an ? 'Gegner verbunden' : 'Verbindung zum Gegner unterbrochen'); } else if (w.platz === platz) { lage.handy = an; if (an) netz.an(platz, 'kamera', { t: 'hallo', name: ich.name }); else lage.kam = false; } status(); },
       stream: (w, art, s) => { if (art === 'ton') { $('stimme').srcObject = s; $('stimme').play().catch(() => { }); } else if (w.platz === platz) { setzeEigen(s); const neuDa = !lage.kam && $('dialog').open; if (neuDa) $('dialog').close(); lage.kam = true; status(); if (neuDa) anleitung(true); } else if (!solo) setze(video.gegner, s); },
       daten: (w, d) => {
         if (w.rolle !== 'tisch' || solo) return;
-        if (d.t === 'stand') { const p = pruefeSpieler(d.s), m = pruefeModus(d.s?.modus); if (platz === 2 && m && m !== ich.modus) { setzeModus(m); melde(); werkzeug(); } if (p) du = { ...p, karten: du?.karten, rest: du?.rest, stand: du?.stand }; if (d.zug && [1, 2].includes(d.zug.platz) && Number.isInteger(d.zug.nr) && d.zug.nr > zug.nr) { zug = { platz: d.zug.platz, nr: d.zug.nr }; sichern(); } anzeigen(); status(); }
+        if (d.t === 'stand') { const p = pruefeSpieler(d.s), m = pruefeModus(d.s?.modus); if (platz === 2 && m && m !== ich.modus) { setzeModus(m); melde(); werkzeug(); } if (p) du = { ...p, karten: du?.karten, rest: du?.rest, marken: du?.marken, stand: du?.stand }; if (d.zug && [1, 2].includes(d.zug.platz) && Number.isInteger(d.zug.nr) && d.zug.nr > zug.nr) { zug = { platz: d.zug.platz, nr: d.zug.nr }; sichern(); } anzeigen(); status(); }
         if (d.t === 'karten' && du) nimm(pruefeKarten(d));
         if (d.t === 'foto') nimmFoto(d.id, d.u);
-        if (d.t === 'ping' && Number.isFinite(d.x) && Number.isFinite(d.y)) ping('eigen', d.x, d.y);
+        if (d.t === 'ping' && d.weg) markiere(d.weg === 'mein' ? 'gegner' : 'eigen', null);
+        else if (d.t === 'ping' && Number.isFinite(d.x) && Number.isFinite(d.y)) markiere('eigen', { x: zahl(d.x, 0, 1, 0), y: zahl(d.y, 0, 1, 0), id: Number.isInteger(d.id) ? d.id : null });
         if (d.t === 'wurf') notiz(`${du?.name || 'Gegner'}: ${d.art === 'w20' ? `W20 zeigt ${zahl(d.wert, 1, 20, 1)}` : d.wert ? 'Kopf' : 'Zahl'}`);
         if (d.t === 'karte' && typeof d.name === 'string') { notiz(`${du?.name || 'Gegner'} zeigt eine Karte`); zeigeKarte(d.name); }
       } } });

@@ -57,6 +57,7 @@ async function ladeDeck(text, { neu, stand, abbruch, symbole }) {
   if (symbole && karten.some(k => LAND.test(k.name))) symbole(await ladeSymbole().catch(() => ({})));
   // Passende Spielsteine stehen selten in der Deckliste, Scryfall nennt sie bei den Karten
   const steine = [...new Map(karten.flatMap(k => k.all_parts || []).filter(t => t.component === 'token').map(t => [t.name + t.type_line, t.id])).values()].slice(0, 75);
+  document.dispatchEvent(new CustomEvent('decktokens', { detail: steine })); // Vorschläge für virtuelle Tokens, siehe marken.js
   if (steine.length) { const a = await frage('/cards/collection', { identifiers: steine.map(id => ({ id })) }).catch(() => null); await Promise.all((a?.data || []).flatMap(seiten).filter(s => !da.has(s.klein)).map(s => { da.add(s.klein); return lade(s); })); }
   for (const [i, k] of karten.entries()) {
     if (abbruch()) return karten; if (!k.oracle_id || /Basic Land/.test(k.type_line || '')) continue;
