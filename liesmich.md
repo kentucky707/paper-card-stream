@@ -45,6 +45,7 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 | `bild.js` | Zeichnet das entzerrte Bild (WebGL) |
 | `erkennung.js` | Findet Karten und vergleicht sie mit dem Deck |
 | `karten.js` | Deckliste und Kartenbilder von Scryfall |
+| `wuerfel.js` | Liest echte Würfel auf Karten als Counter ab |
 | `marken.js` | Virtuelle Tokens und Counter, Tastenkürzel |
 | `fokus.js` | Karte groß sehen und dem Gegenüber zeigen |
 | `decks.js` | „Meine Decks“: speichern, auswählen, Export und Import |

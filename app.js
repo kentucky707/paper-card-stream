@@ -582,8 +582,9 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     if (s !== meinLetztes) { meinLetztes = s; meineKarten = pruefeKarten(d).karten; meinStand++; }
     if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm({ karten: d.k, rest: d.r, marken: d.m }); }
   }
+  const wuerfel = new Wuerfel.Suche; let wuerfelzeit = 0; // echte Würfel auf Karten, siehe wuerfel.js
   marken = Marken.neu({ er, ich, online: !EINGEBETTET, notiz, lies: () => lies(`marken-${code}-${platz}`, null), merke: m => merke(`marken-${code}-${platz}`, m), geaendert: () => verschicke(), korrigiere: s => frageKarte(s),
-    zeigeGegner: n => { netz?.daten({ t: 'karte', name: n }); notiz(`Dem Gegner gezeigt: ${n}`); }, spielerNeu: () => anzeigen(), wahlNeu: () => { meinStand++; }, unter: () => { const u = unterZeiger(fokus.maus()); return u && { id: u.id, fremd: u.p !== platz }; }, fremde: id => du?.karten?.find(k => k.id === id) });
+    zeigeGegner: n => { netz?.daten({ t: 'karte', name: n }); notiz(`Dem Gegner gezeigt: ${n}`); }, spielerNeu: () => anzeigen(), keinWuerfel: id => wuerfel.vergiss(er, id), wahlNeu: () => { meinStand++; }, unter: () => { const u = unterZeiger(fokus.maus()); return u && { id: u.id, fremd: u.p !== platz }; }, fremde: id => du?.karten?.find(k => k.id === id) });
   const nimm = d => { const neu = JSON.stringify(d.marken) !== JSON.stringify(du.marken); du.marken = d.marken; if (neu) anzeigen(); du.karten = d.karten; du.rest = d.rest; du.stand = (du.stand || 0) + 1; };
   const FOTO_OK = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,40000}$/, gesendet = new Set(); // je Karte und Lage ein Foto
   const nimmFoto = (id, u) => { if (Number.isInteger(id) && FOTO_OK.test(u) && (fotos.has(id) || fotos.size < 60)) { fotos.set(id, u); if (du) du.stand = (du.stand || 0) + 1; } };
@@ -594,7 +595,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     if (v.readyState >= 2) {
       bildlage(v);
       if (!ich.matte && !ich.gemessen) { if (formatSchaetzen()) { planStand = ''; melde(); } if (er.bereit) { const m = er.messe(v, ich.ecken, ich.mass); if (m) { ich.mass = m; ich.gemessen = true; leerSichern(); if (!erledigt[zk('eigen')]) ich.zonen = passendeZonen(ich.modus, m); notiz('Kartengröße gemessen'); melde(); planStand = ''; } } }
-      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { marken.abgleich(); verschicke(); funde = JSON.stringify([er.spuren.map(q => [q.id, q.name, q.versuche > 5, (q.umriss || q.q).map(a => a.map(n => Math.round(n / 2)))]), er.rest.map(r => r.map(n => Math.round(n / 8)))]); }
+      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { const t = performance.now(); for (const [id, l] of wuerfel.pruefe(er, v)) marken.wuerfel(id, l); wuerfelzeit = performance.now() - t; marken.abgleich(); verschicke(); funde = JSON.stringify([er.spuren.map(q => [q.id, q.name, q.versuche > 5, (q.umriss || q.q).map(a => a.map(n => Math.round(n / 2)))]), er.rest.map(r => r.map(n => Math.round(n / 8)))]); }
       if (er.stoss && !(ich.matte && S.auto)) { const e = er.stoss; er.stoss = null; feldNachziehen(e); }
       karteninfo();
     }
