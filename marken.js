@@ -52,27 +52,35 @@ const ALLE = [...Object.keys(COUNTER), ...WEITERE];
 /* ---------- Anzeige ---------- */
 const WERT = /^([+-])(\d+)\/([+-])(\d+)$/;
 const titel = (n, z = 1) => { const c = Object.hasOwn(COUNTER, n) ? COUNTER[n] : null; return `${z} × ${n}${c?.[0] ? ` (${c[0]})` : ''}${c ? `. ${c[1]}` : ''}`; };
-function chip(n, z = 1) {
+// art: 'w' von einem echten Würfel abgelesen, 'u' unsicher abgelesen, '?' Würfel ohne lesbare Zahl
+const WUERFEL = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="4" width="24" height="24" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="11" cy="11" r="2.600" fill="currentColor"/><circle cx="16" cy="16" r="2.600" fill="currentColor"/><circle cx="21" cy="21" r="2.600" fill="currentColor"/></svg>';
+function chip(n, z = 1, art = '') {
   const c = Object.hasOwn(COUNTER, n) ? COUNTER[n] : null, w = WERT.exec(n), e = el('span', { className: 'marke', title: titel(n, z) });
   e.setAttribute('role', 'img'); e.setAttribute('aria-label', `${z} ${n} Counter`); e.style.setProperty('--grundton', c?.[2] || (w ? n[0] === '-' ? '#d98cff' : '#8fdc4a' : '#e6d6c3'));
+  if (art) {
+    const wie = art === 'w' ? 'Von einem Würfel abgelesen.' : art === 'u' ? 'Von einem Würfel abgelesen, Wert unsicher.' : 'Auf der Karte liegt ein Würfel, seine Zahl ist nicht lesbar.'; e.title = art === '?' ? wie : `${titel(n, z)} ${wie}`; e.setAttribute('aria-label', art === '?' ? wie : `${z} ${n} Counter. ${wie}`);
+    e.classList.add('wuerfel'); if (art !== 'w') e.classList.add('unsicher'); const i = el('i'); i.innerHTML = WUERFEL; e.append(i); if (art === '?') { e.append(el('b', { textContent: '?' })); return e; }
+  }
   if (c?.[3]) { const i = el('i'); i.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${c[3]}</svg>`; e.append(i); if (z > 1) e.append(el('b', { textContent: z })); } // nur feste Zeichen von oben
   else e.append(el('b', { textContent: w ? `${w[1]}${w[2] * z}/${w[3]}${w[4] * z}` : z > 1 ? `${n} ${z}` : n })); // drei +1/+1 stehen als +3/+3
+  if (art === 'u') e.append(el('b', { textContent: '?' }));
   return e;
 }
-const chips = (m, max = 99) => [...m.slice(0, max).map(([n, z]) => chip(n, z)), ...(m.length > max ? [el('span', { className: 'marke', textContent: `+${m.length - max}`, title: m.slice(max).map(([n, z]) => titel(n, z)).join('\n') })] : [])];
-const text = m => (m || []).map(([n, z]) => `${z} × ${n}`).join(', ');
+const chips = (m, max = 99) => [...m.slice(0, max).map(q => chip(...q)), ...(m.length > max ? [el('span', { className: 'marke', textContent: `+${m.length - max}`, title: m.slice(max).map(([n, z]) => titel(n, z)).join('\n') })] : [])];
+const text = m => (m || []).map(([n, z, art]) => art === '?' ? 'Würfel, Zahl nicht lesbar' : `${z} × ${n}${art === 'u' ? ' (Würfel, unsicher)' : art ? ' (Würfel)' : ''}`).join(', ');
 // Beschriftung über einer Karte: Counter, Anzahl und bei eigenen Tokens der Name. Bleibt auch bei getappten Karten lesbar.
 function auflage(k, b) {
   const e = el('div', { className: 'auflage' }); e.style.setProperty('--marke', `${Math.round(Math.min(30, Math.max(15, b * 0.3)))}px`);
   if (k.token && !k.img) e.append(el('strong', { textContent: k.name }), ...(k.wert ? [el('em', { textContent: k.wert })] : []));
   if (k.n > 1) e.append(el('span', { className: 'anzahl', textContent: `×${k.n}` }));
-  if (k.m?.length) e.append(el('div', { className: 'marken' }, ...chips(k.m, 6)));
+  if (k.m?.length) e.append(el('div', { className: `marken${b < 60 ? ' eng' : ''}` }, ...chips(k.m, 6)));
   return e;
 }
 
 /* ---------- Prüfen: Daten vom Gegenüber und aus dem Speicher ---------- */
 const kurz = (s, n) => typeof s === 'string' ? s.trim().slice(0, n) : '', ganz = (v, a, b, d) => Number.isInteger(v) ? Math.min(b, Math.max(a, v)) : d;
-const pruefeListe = m => (Array.isArray(m) ? m : []).slice(0, 30).filter(q => Array.isArray(q) && kurz(q[0], 24) && Number.isInteger(q[1]) && q[1] > 0).map(q => [kurz(q[0], 24), Math.min(999, q[1])]);
+const pruefeListe = m => (Array.isArray(m) ? m : []).slice(0, 30).filter(q => Array.isArray(q) && kurz(q[0], 24) && Number.isInteger(q[1]) && q[1] > 0).map(q => [kurz(q[0], 24), Math.min(999, q[1]), ...(['w', 'u', '?'].includes(q[2]) ? [q[2]] : [])]);
+const pruefeWuerfel = w => w && Array.isArray(w.l) ? { art: kurz(w.art, 24) || '+1/+1', l: w.l.slice(0, 12).filter(q => q && Number.isInteger(q.nr)).map(q => ({ nr: q.nr, wert: ganz(q.wert, 1, 999, null), sicher: !!q.sicher, art: kurz(q.art, 24) || '+1/+1', hand: ganz(q.hand, 0, 999, null) })) } : null;
 const zusatz = k => ({ m: pruefeListe(k?.m), n: ganz(k?.n, 1, 999, 1), token: !!k?.token, wert: kurz(k?.wert, 9) });
 const pruefeToken = t => t && Number.isFinite(t.x) && Number.isFinite(t.y) && kurz(t.name, 100) ? { name: kurz(t.name, 100), img: BILD_OK.test(t.img || '') ? t.img : null, x: Math.min(1, Math.max(0, t.x)), y: Math.min(1, Math.max(0, t.y)), getappt: !!t.getappt, kreatur: !!t.kreatur, fest: !!t.fest, ...zusatz(t), token: true } : null;
 
@@ -97,9 +105,9 @@ const kn = (t, f, className = '') => el('button', { type: 'button', textContent:
 
 /* ---------- Steuerung für das eigene Feld ---------- */
 let taste = null; document.addEventListener('keydown', e => taste?.(e)); // immer nur das laufende Spiel
-function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeigeGegner, spielerNeu, wahlNeu, unter, fremde }) {
+function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeigeGegner, spielerNeu, wahlNeu, unter, fremde, keinWuerfel }) {
   const alt = lies(null) || {};
-  const M = { tokens: (Array.isArray(alt.tokens) ? alt.tokens : []).slice(0, 60).map(pruefeToken).filter(Boolean), karten: (Array.isArray(alt.karten) ? alt.karten : []).slice(0, 80).filter(k => k && Number.isFinite(k.x) && Number.isFinite(k.y)).map(k => ({ id: null, name: kurz(k.name, 100), x: k.x, y: k.y, m: pruefeListe(k.m) })), spieler: pruefeListe(alt.spieler) };
+  const M = { tokens: (Array.isArray(alt.tokens) ? alt.tokens : []).slice(0, 60).map(pruefeToken).filter(Boolean), karten: (Array.isArray(alt.karten) ? alt.karten : []).slice(0, 80).filter(k => k && Number.isFinite(k.x) && Number.isFinite(k.y)).map(k => ({ id: null, name: kurz(k.name, 100), x: k.x, y: k.y, m: pruefeListe(k.m), w: pruefeWuerfel(k.w) })), spieler: pruefeListe(alt.spieler) };
   let nr = 0; for (const t of M.tokens) t.id = --nr; // Tokens tragen negative Kennungen, erkannte Karten positive
   const X = { stand: 0, spieler: () => M.spieler, leer: () => !M.tokens.length && !M.karten.length && !M.spieler.length };
   // Rückgängig: Vor jeder Änderung von Hand wird der Stand davor aufgehoben
@@ -108,7 +116,16 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
   const still = () => { X.stand++; merke(M); letzter = JSON.stringify(M); }; // Änderungen der App selbst, etwa Ausweichen, sind kein eigener Schritt
   const r3 = n => Math.round(n * 1000) / 1000;
   X.tokens = () => M.tokens.map(t => ({ id: t.id, name: t.name, img: t.img, getappt: t.getappt, x: r3(t.x), y: r3(t.y), w: t.getappt ? Math.PI / 2 : 0, lage: 0, m: t.m, n: t.n, wert: t.wert, token: true }));
-  X.counter = id => M.karten.find(k => k.id === id)?.m || [];
+  const wuerfelAls = w => (w?.l || []).map(q => { const z = q.hand ?? q.wert; return z === null ? [q.art, 1, '?'] : z > 0 ? [q.art, z, q.hand !== null || q.sicher ? 'w' : 'u'] : null; }).filter(Boolean), belegt = k => k.m.length || k.w && (k.w.l.length || k.w.art !== '+1/+1'); // die gewählte Art bleibt an der Karte, auch wenn der Würfel kurz weg ist
+  X.counter = id => { const k = M.karten.find(k => k.id === id); return k ? [...k.m, ...wuerfelAls(k.w)] : []; };
+  // Von der Kamera: alle Würfel, die gerade auf dieser Karte liegen (wuerfel.js). Hand-Counter bleiben davon unberührt.
+  X.wuerfel = (id, liste) => {
+    let k = M.karten.find(k => k.id === id); if (!k && !liste.length) return; if (!k) { listeVon(id, true); k = M.karten.find(k => k.id === id); if (!k) return; }
+    const w = k.w ||= { art: '+1/+1', l: [] }, alt = w.l.slice(), nimm = f => { const i = alt.findIndex(f); return i < 0 ? null : alt.splice(i, 1)[0]; }, vorher = liste.map(q => nimm(a => a.nr === q.nr));
+    // Von Hand eingetragene Werte gelten, bis die Kamera sicher eine andere Zahl liest als bisher
+    w.l = liste.map((q, i) => { const a = vorher[i] || nimm(a => a.wert === q.wert) || nimm(() => true); return { nr: q.nr, wert: q.wert, sicher: q.sicher, art: a?.art || w.art, hand: a && a.hand !== null && (!q.sicher || q.wert === a.wert) ? a.hand : null }; });
+    M.karten = M.karten.filter(belegt); still(); if (karte.open && ziel.ids.length === 1 && ziel.ids[0] === id && !karte.contains(document.activeElement?.closest('input'))) male();
+  };
 
   // Freie Stelle suchen: erst in der passenden Zone, dann in den übrigen großen Zonen
   const flaeche = k => { const q = k.getappt; return [(q ? 88 : 63) / 2, (q ? 63 : 88) / 2]; };
@@ -135,7 +152,7 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
       }
       if (s) { delete k.weg; k.x = s.x / b; k.y = s.y / h; if (s.name && s.name !== k.name) { k.name = s.name; neu = true; } continue; }
       if (!er.spuren.length && k.id === null) continue; k.weg ||= jetzt;
-      if (jetzt - k.weg > (k.id === null ? 600000 : 95000)) { M.karten.splice(M.karten.indexOf(k), 1); neu = true; notiz(`Counter entfernt, Karte liegt nicht mehr da: ${k.name || 'unbenannte Karte'} (${text(k.m)})`); }
+      if (jetzt - k.weg > (k.id === null ? 600000 : 95000)) { M.karten.splice(M.karten.indexOf(k), 1); neu = true; if (k.m.length || k.w?.l.length) notiz(`Counter entfernt, Karte liegt nicht mehr da: ${k.name || 'unbenannte Karte'} (${text([...k.m, ...wuerfelAls(k.w)])})`); }
     }
     for (const t of M.tokens) if (!t.fest) { const [u, v] = flaeche(t); // selbst übereinandergelegte Tokens bleiben liegen
       if (er.spuren.some(s => { const f = flaeche(s), x = f[0] + u - Math.abs(s.x - t.x * b), y = f[1] + v - Math.abs(s.y - t.y * h); return !s.fehlt && x > 0 && y > 0 && x * y > 63 * 88 * 0.2; })) { const p = platz(t); if (p[2]) { [t.x, t.y] = p; neu = true; } } }
@@ -185,7 +202,7 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
       const m = listeVon(id, d > 0), q = m.find(q => q[0] === name); if (q) q[1] = Math.min(999, q[1] + d); else if (d > 0 && m.length < 30) m.push([name, 1]);
       for (let i = m.length; i--;) if (m[i][1] < 1) m.splice(i, 1);
     }
-    if (d > 0) zuletzt = name; M.karten = M.karten.filter(k => k.m.length); sag(); if (ids.includes('ich')) spielerNeu();
+    if (d > 0) zuletzt = name; M.karten = M.karten.filter(belegt); sag(); if (ids.includes('ich')) spielerNeu();
   }
   // Sind alle getappt, enttappt es alle, sonst tappt es die übrigen
   function tappe(ids) { const l = ids.map(tokenVon).filter(Boolean), an = l.some(t => !t.getappt); for (const t of l) t.getappt = an; if (l.length) sag(); return l.length; }
@@ -195,7 +212,8 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
   function entferne(ids) { const n = M.tokens.length; M.tokens = M.tokens.filter(t => !ids.includes(t.id)); if (n !== M.tokens.length) sag(); return n - M.tokens.length; }
   X.zurueck = () => {
     if (!frueher.length) return false; const vor = JSON.parse(frueher.pop()), jetzt = M.karten;
-    M.tokens = vor.tokens; M.spieler = vor.spieler; M.karten = vor.karten.filter(k => k.id === null || spurVon(k.id) || jetzt.some(q => q.id === k.id)).map(k => { delete k.weg; return k; });
+    M.tokens = vor.tokens; M.spieler = vor.spieler; M.karten = vor.karten.filter(k => k.id === null || spurVon(k.id) || jetzt.some(q => q.id === k.id)).map(k => { delete k.weg; k.w = null; return k; });
+    for (const q of jetzt) if (q.w) { const k = M.karten.find(k => k.id === q.id); if (k) k.w = q.w; else M.karten.push({ ...q, m: [] }); } M.karten = M.karten.filter(belegt); // Würfel liegen wirklich da, Rückgängig ändert daran nichts
     still(); geaendert(); spielerNeu(); if (karte.open) { ziel.ids = ziel.ids.filter(gibts); if (ziel.ids.length) male(); else karte.close(); } return true;
   };
   X.vergissSchritte = () => { frueher.length = 0; };
@@ -219,6 +237,16 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
   const findeName = s => { const k = s.trim().toLowerCase().replace(/[-\s]?(counter|marke)$/, ''); return ALLE.find(n => n.toLowerCase() === k || Object.hasOwn(COUNTER, n) && COUNTER[n][0].toLowerCase() === k && k) || s.trim().slice(0, 24); };
   const freiform = el('form', { className: 'tokensuche', onsubmit: e => { e.preventDefault(); if (frei.value.trim()) { aendere(findeName(frei.value), 1); frei.value = ''; } } }, frei, liste, el('button', { textContent: 'Auflegen' }));
   const raster = l => el('div', { className: 'raster' }, ...l.map(n => { const k = el('button', { type: 'button', title: titel(n).slice(4), onclick: () => aendere(n, 1) }, chip(n), el('span', { textContent: n })); return k; }));
+  // Echte Würfel auf dieser Karte: Art mit einem Klick wählen, Wert bei Bedarf eintragen
+  function wuerfelTeil(id) {
+    const k = M.karten.find(k => k.id === id), w = k?.w; if (!w?.l.length) return [];
+    const fertig = () => { M.karten = M.karten.filter(belegt); still(); geaendert(); male(); };
+    return [el('h3', { textContent: 'Würfel auf der Karte' }), ...w.l.map((q, i) => {
+      const z = q.hand ?? q.wert, feld = el('input', { type: 'number', min: 1, max: 999, value: z ?? '', placeholder: '?', inputMode: 'numeric', ariaLabel: `Zahl auf Würfel ${i + 1}`, onchange: () => { const n = Math.round(+feld.value); q.hand = n > 0 ? Math.min(999, n) : null; fertig(); } });
+      return el('div', { className: 'wuerfelzeile' }, el('label', {}, 'Zahl', feld), ...FUER_KARTEN.map(n => { const b = Object.assign(kn('', () => { q.art = w.art = n; fertig(); }), { title: titel(n).slice(4), ariaLabel: `Würfel zählt als ${n}` }); b.setAttribute('aria-pressed', q.art === n); b.append(chip(n)); return b; }), kn('Kein Würfel', () => { w.l.splice(i, 1); keinWuerfel(id); fertig(); }),
+        ...(q.hand === null && !q.sicher ? [el('p', { className: 'klein', textContent: z === null ? 'Diese Zahl kann die Kamera nicht lesen. Trag sie bitte ein.' : 'Die Kamera ist sich bei dieser Zahl nicht sicher. Tippe sie ein, wenn sie nicht stimmt.' })] : []));
+    })];
+  }
   function male() {
     const ids = ziel.ids, mehrere = ids.length > 1, id = ids[0], t = !mehrere && id < 0 ? tokenVon(id) : null, s = !mehrere && id > 0 ? spurVon(id) || ziel.s : null, spieler = id === 'ich';
     const name = mehrere ? `${ids.length} Karten` : t?.name || s?.name || (s ? 'Noch nicht erkannte Karte' : 'Counter auf dir'), img = t?.img || s?.img, tu = f => () => { f(); sag(); male(); };
@@ -232,7 +260,7 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
     const zahl = l => { const a = l.length < ids.length ? 0 : Math.min(...l), b = Math.max(...l); return a === b ? a : `${a}–${b}`; }, alt = karte.scrollTop;
     karte.replaceChildren(el('div', { className: 'markenkopf' }, ...(img ? [el('img', { src: img, alt: name })] : []), el('div', {}, el('h2', { textContent: name }), ...(t?.wert && !img ? [el('p', { textContent: t.wert })] : []), el('div', { className: 'schnell' }, ...tun), ...(t ? [stufe('Anzahl', t.n, tu(() => { t.n = Math.max(1, t.n - 1); }), tu(() => { t.n = Math.min(999, t.n + 1); }), '')] : []),
       ...[...summe].map(([n, l]) => stufe(n, zahl(l), () => aendere(n, -1), () => aendere(n, 1), chip(n))))),
-      el('h3', { textContent: 'Counter auflegen' }), ...(spieler ? [raster(FUER_SPIELER), el('p', { className: 'klein', textContent: 'Gift zählst du wie bisher rechts bei deinen Lebenspunkten.' })] : [raster(FUER_KARTEN), el('h3', { textContent: 'Fähigkeiten als Counter' }), raster(SCHLUESSELWORT)]), freiform,
+      ...(s ? wuerfelTeil(id) : []), el('h3', { textContent: 'Counter auflegen' }), ...(spieler ? [raster(FUER_SPIELER), el('p', { className: 'klein', textContent: 'Gift zählst du wie bisher rechts bei deinen Lebenspunkten.' })] : [raster(FUER_KARTEN), el('h3', { textContent: 'Fähigkeiten als Counter' }), raster(SCHLUESSELWORT)]), freiform,
       el('div', { className: 'schnell' }, Object.assign(kn('Rückgängig', () => X.zurueck()), { disabled: !frueher.length, title: 'Strg+Z' }), kn('Fertig', () => karte.close(), 'haupt')));
     karte.scrollTop = alt;
   }

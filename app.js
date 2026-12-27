@@ -530,7 +530,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
       return;
     }
     if (S.eigen === 'marken') {
-      let sicher = false; const weg = knopf('Alles abräumen', null, () => { if (!sicher) { sicher = true; weg.textContent = 'Wirklich alles abräumen?'; return; } marken.raeumeAb(); werkzeug(); });
+      let sicher = false; const weg = knopf('Alles abräumen', null, () => { if (!sicher) { sicher = true; weg.textContent = 'Wirklich alles abräumen?'; return; } marken.raeumeAb(); wuerfel.neu(); werkzeug(); });
       return W.replaceChildren(Object.assign(knopf('Token auflegen', null, () => marken.token()), { className: 'haupt' }), knopf('Counter auf mich', null, marken.menueSpieler), knopf('Tokens enttappen', null, marken.enttappe), knopf('Rückgängig', null, marken.zurueck), weg, vorschauknopf(), knopf('Tastenkürzel', null, marken.hilfe), el('span', { className: 'hinweis', textContent: 'Tippe eine Karte oder ein Token an, um Counter aufzulegen. Schneller geht es mit der Maus darüber und einer Taste: T tappen, + Counter, K Kopie.' }));
     }
     const teil = [knopf('1. Feld', S.eigen === 'ecken', neu(() => S.eigen = 'ecken')), knopf('2. Zonen', S.eigen === 'zonen', neu(() => S.eigen = 'zonen')), knopf('3. Karten', S.eigen === 'karten', neu(() => S.eigen = 'karten')), el('span', { className: 'abstand' })];
@@ -648,8 +648,9 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
     if (s !== meinLetztes) { meinLetztes = s; meineKarten = pruefeKarten(d).karten.map(k => ({ ...k, img: d.k.find(q => q.id === k.id).img || null })); meinStand++; }
     if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm(2, { karten: d.k, rest: d.r, marken: d.m }); }
   }
+  const wuerfel = new Wuerfel.Suche; let wuerfelzeit = 0; // echte Würfel auf Karten, siehe wuerfel.js
   marken = Marken.neu({ er, ich, online: !EINGEBETTET, notiz, lies: () => lies(`marken-${code}-${platz}`, null), merke: m => merke(`marken-${code}-${platz}`, m), geaendert: () => verschicke(), korrigiere: s => frageKarte(s),
-    zeigeGegner: n => { netz?.daten({ t: 'karte', name: n }); notiz(`${viele() ? 'Allen' : 'Dem Gegner'} gezeigt: ${n}`); }, spielerNeu: () => anzeigen(), wahlNeu: () => { meinStand++; }, unter: () => { const u = unterZeiger(fokus.maus()); return u && { id: u.id, p: u.p, fremd: u.p !== platz }; }, fremde: z => karteVon(z) });
+    zeigeGegner: n => { netz?.daten({ t: 'karte', name: n }); notiz(`${viele() ? 'Allen' : 'Dem Gegner'} gezeigt: ${n}`); }, spielerNeu: () => anzeigen(), keinWuerfel: id => wuerfel.vergiss(er, id), wahlNeu: () => { meinStand++; }, unter: () => { const u = unterZeiger(fokus.maus()); return u && { id: u.id, p: u.p, fremd: u.p !== platz }; }, fremde: z => karteVon(z) });
   const nimm = (p, d) => { const q = mit[p], neu = JSON.stringify(d.marken) !== JSON.stringify(q.marken); q.marken = d.marken; q.karten = d.karten; q.rest = d.rest; q.stand = (q.stand || 0) + 1; if (neu) anzeigen(); };
   const FOTO_OK = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,40000}$/, gesendet = new Set(); // je Karte und Lage ein Foto
   const nimmFoto = (p, id, u) => { const fotos = fotosVon[p]; if (Number.isInteger(id) && FOTO_OK.test(u) && (fotos.has(id) || fotos.size < 60)) { fotos.set(id, u); if (mit[p]) mit[p].stand = (mit[p].stand || 0) + 1; } };
@@ -660,7 +661,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
     if (v.readyState >= 2) {
       bildlage(v);
       if (!ich.matte && !ich.gemessen) { if (formatSchaetzen()) { planStand = ''; melde(); } if (er.bereit) { const m = er.messe(v, ich.ecken, ich.mass); if (m) { ich.mass = m; ich.gemessen = true; leerSichern(); if (!erledigt[zk('eigen')]) ich.zonen = passendeZonen(ich.modus, m); notiz('Kartengröße gemessen'); melde(); planStand = ''; } } }
-      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { marken.abgleich(); verschicke(); funde = JSON.stringify([er.spuren.map(q => [q.id, q.name, q.versuche > 5, (q.umriss || q.q).map(a => a.map(n => Math.round(n / 2)))]), er.rest.map(r => r.map(n => Math.round(n / 8)))]); }
+      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { const t = performance.now(); for (const [id, l] of wuerfel.pruefe(er, v)) marken.wuerfel(id, l); wuerfelzeit = performance.now() - t; marken.abgleich(); verschicke(); funde = JSON.stringify([er.spuren.map(q => [q.id, q.name, q.versuche > 5, (q.umriss || q.q).map(a => a.map(n => Math.round(n / 2)))]), er.rest.map(r => r.map(n => Math.round(n / 8)))]); }
       if (er.stoss && !(ich.matte && S.auto)) { const e = er.stoss; er.stoss = null; feldNachziehen(e); }
       karteninfo();
     }
@@ -819,7 +820,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
     clearTimeout(partieUhr); gefragtSeit = 0; partieknopf(); for (const p of PLAETZE) vergiss(p);
     for (const p of [ich, ...Object.values(mit)]) Object.assign(p, { leben: MODI[ich.modus].leben, gift: 0, kommandeur: [0, 0, 0, 0] });
     if (runde.raus.length && start.nr > zug.nr) runde = { ...runde, raus: start.raus || [], nr: runde.nr + 1 };
-    marken.waehleAb(); marken.raeumeAb(); marken.vergissSchritte(); for (const p of PLAETZE) markiere(p, null);
+    marken.waehleAb(); marken.raeumeAb(); wuerfel.neu(); marken.vergissSchritte(); for (const p of PLAETZE) markiere(p, null);
     notiz('Nächste Partie'); setzeZug({ platz: start.erster, nr: start.nr, start: true, erster: start.erster });
     melde(); anzeigen(); werkzeug();
   }
