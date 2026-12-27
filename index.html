@@ -7,14 +7,17 @@
 
 <main id="start" class="seite">
   <div class="titel"><h1>Papiertisch</h1><p>Mit echten Karten gegeneinander spielen, auch wenn ihr an verschiedenen Orten sitzt.</p></div>
+  <button type="button" id="alskamera" class="breit"><b>Dieses Handy als Kamera verwenden</b><span>Filmt deinen Tisch. Gespielt wird am anderen Gerät.</span></button>
   <form id="startform">
+    <h2 id="starttitel">An diesem Gerät spielen</h2>
+    <p id="starttext" class="klein">Hier siehst du das Spielfeld. Am besten eignet sich ein Laptop oder Tablet, dein Handy koppelst du danach als Kamera.</p>
     <label>Dein Name<input id="name" maxlength="24" autocomplete="nickname" placeholder="Spielername"></label>
     <fieldset id="neuteil"><legend>Lebenspunkte zu Beginn</legend>
       <label class="wahl"><input type="radio" name="leben" value="20"><span>20</span></label>
       <label class="wahl"><input type="radio" name="leben" value="40" checked><span>40</span></label></fieldset>
     <button class="haupt" id="neu" type="submit">Neues Spiel eröffnen</button>
-    <div class="reihe" id="codeteil"><label>Spielcode<input id="code" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="8 Zeichen"></label><button type="button" id="beitreten">Beitreten</button></div>
     <button type="button" id="solo">Allein testen mit eigener Kamera</button>
+    <div class="reihe" id="codeteil"><label>Spielcode vom Mitspieler<input id="code" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="8 Zeichen"></label><button type="button" id="beitreten">Beitreten</button></div>
     <button type="button" id="probe" class="still">Probetisch mit erfundenen Karten</button>
     <p id="startinfo" role="status"></p>
     <p class="klein">Inoffizielles Fanprojekt, nicht von Wizards of the Coast. Kartendaten und Kartenbilder: Scryfall.</p>
@@ -22,15 +25,20 @@
 </main>
 
 <main id="kamera" class="seite" hidden>
-  <video id="kamvideo" playsinline muted autoplay></video>
-  <div class="kamfuss"><p id="kamstatus" role="status">Richte das Handy über deiner Matte aus.</p>
-    <div class="reihe"><button class="haupt" id="kamstart">Kamera starten</button><select id="kamwahl" aria-label="Kamera wählen" hidden></select><button id="licht" hidden>Licht</button></div></div>
+  <div class="kamkopf"><h1 id="kamtitel">Dieses Handy ist die Kamera</h1><p id="kamtext"></p></div>
+  <video id="kamvideo" playsinline muted autoplay hidden></video>
+  <form id="kamform" hidden><label>Kameracode<input id="kamcode" maxlength="14" autocapitalize="characters" autocomplete="off" placeholder="9 Zeichen"></label><button class="haupt">Mit dem Tisch verbinden</button></form>
+  <div class="kamfuss"><p id="kamstatus" role="status"></p>
+    <button class="haupt" id="kamstart">Kamera starten</button>
+    <div class="reihe"><select id="kamwahl" aria-label="Kamera wählen" hidden></select><button id="licht" hidden>Licht</button></div>
+    <button id="kamfalsch" class="still">Nicht als Kamera verwenden</button></div>
 </main>
 
 <main id="tisch" hidden>
   <header><strong>Papiertisch</strong><nav id="reiter"><button data-sicht="gegner">Gegner</button><button data-sicht="eigen">Mein Feld</button></nav>
-    <span id="netzstatus" role="status"></span><button id="einladen">Verbinden</button></header>
+    <span id="netzstatus" role="status"></span><button id="hilfe">Anleitung</button><button id="koppeln">Kamera verbinden</button><button id="einladen">Mitspieler einladen</button></header>
   <section id="mitte">
+    <div id="anleitung" hidden></div>
     <div id="werkzeug"></div>
     <div id="brett"><div id="unten"></div><canvas></canvas><div id="digital"></div><div id="rahmen"></div><div id="leer"></div></div>
   </section>
@@ -46,11 +54,18 @@
   </aside>
 </main>
 
-<dialog id="dialog"><h2>Geräte verbinden</h2>
-  <div class="zwei"><div id="qrteil"><h3>Dein Handy als Kamera</h3><p>Code mit dem Handy scannen und das Handy über deinen Tisch hängen.</p><div id="qr"></div></div>
-  <div><div id="gegnerteil"><h3>Dein Gegenüber</h3><p id="einladtext">Link schicken oder den Spielcode durchsagen.</p><p id="grosscode"></p><button id="kopieren">Einladungslink kopieren</button>
-  </div><h3>Kamera dieses Geräts</h3><p>Webcam oder Rückkamera direkt hier verwenden.</p><button id="webcam">Kamera starten</button></div></div>
-  <p id="dialoginfo" role="status"></p><button id="zu" class="haupt">Zum Spieltisch</button></dialog>
+<dialog id="dialog"><h2>Dein Handy als Kamera</h2>
+  <div class="zwei" id="qrteil"><div><div id="qr"></div></div>
+    <div><ol class="schritte"><li>Scanne den Code mit der Kamera-App deines Handys und öffne den Link.</li><li>Am Handy steht „Dieses Handy ist die Kamera“.</li><li>Tippe dort auf „Kamera starten“ und erlaube den Zugriff.</li></ol>
+    <p class="klein">Erscheint am Handy die Startseite? Tippe dort auf „Dieses Handy als Kamera verwenden“ und gib diesen Kameracode ein:</p><p id="kameracode" class="code"></p></div></div>
+  <p id="dialoginfo" role="status"></p>
+  <div class="reihe"><button id="webcam">Kamera dieses Geräts verwenden</button><button id="zu">Später verbinden</button></div></dialog>
+<dialog id="einladedialog"><h2>Mitspieler einladen</h2>
+  <p id="einladtext">Schick deinem Mitspieler diesen Link für Laptop oder Tablet. Das eigene Handy wird dort danach genauso gekoppelt wie bei dir.</p>
+  <button id="kopieren" class="haupt">Einladungslink kopieren</button>
+  <p>Oder sag den Spielcode durch:</p><p id="grosscode" class="code"></p>
+  <p class="klein">Diesen Link nicht mit deinem eigenen Handy öffnen. Dein Handy koppelst du über „Kamera verbinden“.</p>
+  <p id="einladinfo" role="status"></p><button id="einladzu">Schließen</button></dialog>
 <dialog id="deckdialog"><h2>Deckliste</h2><p>Füge deine Liste ein, zum Beispiel den Textexport von Moxfield oder Archidekt. Mit Setkürzel und Nummer trifft die Erkennung deine Ausgabe am besten.</p>
   <textarea id="deck" rows="11" aria-label="Deckliste" placeholder="1 Sol Ring&#10;1 Lightning Bolt (CLU) 141&#10;4 Forest"></textarea>
   <p id="deckinfo" role="status"></p><div class="reihe"><button id="deckladen" class="haupt">Deck laden</button><button id="deckzu">Schließen</button></div></dialog>

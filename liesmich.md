@@ -6,7 +6,9 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 
 **Neue Version veröffentlichen:** Änderung als Pull Request einreichen, die Netlify-Vorschau testen und nach `main` zusammenführen. Netlify veröffentlicht `main` dann automatisch. Danach die Seite am PC und am Handy neu laden.
 
-**Spielen:** Am Laptop „Neues Spiel eröffnen“, QR-Code mit dem Handy scannen, Einladungslink ans Gegenüber schicken. Das Gegenüber koppelt sein eigenes Handy genauso.
+**Spielen:** Am Laptop „Neues Spiel eröffnen“. Eine Anleitung führt dort Schritt für Schritt durch die Einrichtung.
+- **Kamera verbinden:** QR-Code mit dem Handy scannen und dort „Kamera starten“ antippen. Alternativ auf der Startseite am Handy „Dieses Handy als Kamera verwenden“ wählen und den Kameracode (9 Zeichen) eingeben.
+- **Mitspieler einladen:** Einladungslink schicken oder den Spielcode (8 Zeichen) durchsagen. Der Mitspieler koppelt sein eigenes Handy genauso.
 
 **Feld einrichten („Mein Feld“):**
 1. Feld: Ohne Matte ist das ganze Kamerabild dein Feld. „Bild drehen“ dreht das Kamerabild in Vierteldrehungen (hochkant ankommende Bilder werden automatisch quer gelegt), Ecken, Kanten, Mittelpunkt und „Feld ±1°“ richten das Feld genau aus. Danach leeres Feld und Kartengröße neu erfassen. Mit gedruckter Matte oder Eckmarkern richtet es sich selbst aus.
