@@ -6,7 +6,7 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 
 **Neue Version veröffentlichen:** Änderung als Pull Request einreichen, die Netlify-Vorschau testen und nach `main` zusammenführen. Netlify veröffentlicht `main` dann automatisch. Danach die Seite am PC und am Handy neu laden.
 
-**Spielen:** Am Laptop „Neues Spiel eröffnen“. Eine Anleitung führt dort Schritt für Schritt durch die Einrichtung.
+**Spielen:** Am Laptop Standard oder Commander wählen und „Neues Spiel eröffnen“ antippen. Die Wahl setzt nur Zonenvorlage und Lebenspunkte, der Mitspieler übernimmt sie. Eine Anleitung führt dort Schritt für Schritt durch die Einrichtung.
 - **Kamera verbinden:** QR-Code mit dem Handy scannen und dort „Kamera starten“ antippen. Alternativ auf der Startseite am Handy „Dieses Handy als Kamera verwenden“ wählen und den Kameracode (9 Zeichen) eingeben.
 - **Mitspieler einladen:** Einladungslink schicken oder den Spielcode (8 Zeichen) durchsagen. Der Mitspieler koppelt sein eigenes Handy genauso.
 
@@ -31,5 +31,6 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 | `matte.js` | Matte mit Eckmarkern als SVG |
 | `probe.js` | Probetisch mit simulierter Kamera |
 | `app.js` | Oberfläche |
+| `nachschlag.js` | Magic-Regeln zum Nachschlagen, ohne Einfluss auf das Spiel |
 
 Fremde Bibliotheken in `vendor/`: PeerJS, js-aruco2, qrcode-generator (alle MIT). Kartendaten und -bilder: Scryfall. Inoffizielles Fanprojekt, nicht von Wizards of the Coast.
