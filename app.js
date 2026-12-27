@@ -124,7 +124,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   // Wer nach diesem Platz an der Reihe ist: im Uhrzeigersinn, leere Plätze und Ausgeschiedene übersprungen
   const naechster = p => { if (!viele()) return 3 - p; for (let i = 1; i < runde.n; i++) { const q = (p - 1 + i) % runde.n + 1; if (!istRaus(q) && (q === platz || mit[q])) return q; } return p; };
   let du = null, blick = andere()[0];
-  if (solo) { du = mit[2] = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'partie', 'ton', 'gesicht', 'geraete', 'einladen']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
+  if (solo) { du = mit[2] = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'partie', 'ton', 'gesicht', 'gesten', 'geraete', 'einladen']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
   const video = {}; for (const w of ['gegner', 'eigen']) video[w] = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
   const S = { sicht: 'gegner', art: 'digital', geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null, meins: lies('meinsicht', true), gross: false, vorschau: lies('vorschau', true) };
 
@@ -748,7 +748,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
     $('flaeche').classList.toggle('ichdran', amZug());
     const weg = !amZug() && viele() && !probe && lage.tisch && !da[zug.platz]; // wer gerade nicht verbunden ist, hält die Runde nicht auf
     $('zug').textContent = amZug() ? 'Zug beenden' : weg ? `Zug von ${dranname()} überspringen` : `${dranname()} ist am Zug`; $('zug').disabled = !amZug() && !weg;
-    $('beginnt').hidden = solo || !lage.tisch && !probe || !zug.start || istRaus(platz); $('beginnt').textContent = amZug() ? `Lieber ${nameVon(naechster(platz))} beginnen lassen` : 'Lieber selbst beginnen';
+    zurueckKnopf(); $('beginnt').hidden = solo || !lage.tisch && !probe || !zug.start || istRaus(platz); $('beginnt').textContent = amZug() ? `Lieber ${nameVon(naechster(platz))} beginnen lassen` : 'Lieber selbst beginnen';
     $('raus').hidden = !viele(); $('raus').textContent = istRaus(platz) ? 'Wieder mitspielen' : 'Ich bin ausgeschieden'; $('wuerfel').parentNode.after($('raus'));
     if (!probe) document.title = lage.tisch && amZug() ? '● Du bist am Zug' : 'Papiertisch';
   }
@@ -791,15 +791,26 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   // Kurze Ansage quer über dem Tisch
   let ansageUhr; function sage(t, eigen) { const a = $('ansage'); clearTimeout(ansageUhr); a.className = ''; void a.offsetWidth; a.textContent = t; a.className = `da${eigen ? ' eigen' : ''}`; ansageUhr = setTimeout(() => { a.className = ''; }, 2000); }
   // Zug: platz ist dran, nr zählt jede Änderung, start gilt bis zum ersten Zugende, erster hat die Partie begonnen
-  const pruefeZug = z => z && PLAETZE.includes(z.platz) && Number.isInteger(z.nr) ? { platz: z.platz, nr: z.nr, start: !!z.start, erster: PLAETZE.includes(z.erster) ? z.erster : 1 } : null;
+  const pruefeZug = z => z && PLAETZE.includes(z.platz) && Number.isInteger(z.nr) ? { platz: z.platz, nr: z.nr, start: !!z.start, erster: PLAETZE.includes(z.erster) ? z.erster : 1, zurueck: z.zurueck === true } : null;
   zug = { ...zug, start: zug.start ?? zug.nr === 1, erster: zug.erster || 1 };
+  let weggelegt = []; // eigene Pfeile vom Zug davor, falls das Zugende zurückgenommen wird
   function setzeZug(neu) {
     const anders = neu.platz !== zug.platz || neu.start !== zug.start; zug = neu; if (!anders) return;
-    for (const p of PLAETZE) pfeile[p] = []; if (S.sicht === 'gegner') werkzeug(); // die Pfeile galten für den letzten Zug
-    const t = zugtext(); sage(t, amZug()); notiz(t);
+    const vorher = weggelegt; weggelegt = pfeile[platz]; for (const p of PLAETZE) pfeile[p] = []; if (neu.zurueck) { pfeile[platz] = vorher; setTimeout(sendePfeile); } if (S.sicht === 'gegner') werkzeug(); // die Pfeile galten für den letzten Zug
+    const t = neu.zurueck ? (amZug() ? 'Zugende zurückgenommen, du bist am Zug' : `${dranname()} nimmt das Zugende zurück`) : zugtext(); sage(t, amZug()); notiz(t);
   }
   const reicheZug = neu => { setzeZug({ ...neu, nr: zug.nr + 1 }); melde(); anzeigen(); };
-  $('zug').onclick = () => { reicheZug({ platz: naechster(zug.platz), start: false, erster: zug.erster }); if (probe) setTimeout(function weiter() { if (amZug()) return; reicheZug({ platz: naechster(zug.platz), start: false, erster: zug.erster }); if (!amZug()) setTimeout(weiter, 3000); }, 3000); };
+  // Das eigene Zugende lässt sich kurz zurücknehmen, solange sich am Zug nichts weiter geändert hat
+  let davor = null, davorUhr;
+  const zurueckKnopf = () => { $('zugzurueck').hidden = !davor || davor.nr !== zug.nr; };
+  const weiter = () => reicheZug({ platz: naechster(zug.platz), start: false, erster: zug.erster });
+  function beendeZug() {
+    if (!amZug()) return; const alt = zug; weiter();
+    if (probe) return setTimeout(function reihum() { if (amZug()) return; weiter(); if (!amZug()) setTimeout(reihum, 3000); }, 3000);
+    davor = { platz: alt.platz, start: alt.start, erster: alt.erster, nr: zug.nr }; clearTimeout(davorUhr); davorUhr = setTimeout(() => { davor = null; zurueckKnopf(); }, 15000); zurueckKnopf();
+  }
+  $('zug').onclick = () => { if (amZug()) beendeZug(); else weiter(); }; // sonst steht dort „Zug überspringen“, siehe anzeigen()
+  $('zugzurueck').onclick = () => { if (davor?.nr === zug.nr) { const { nr, ...z } = davor; gesten?.sperre(); reicheZug({ ...z, zurueck: true }); } davor = null; zurueckKnopf(); };
   $('beginnt').onclick = () => { const p = amZug() ? naechster(platz) : platz; reicheZug({ platz: p, start: true, erster: p }); };
 
   /* Nächste Partie: einer fragt, alle Verbundenen stimmen zu, dann setzen alle zurück */
@@ -926,6 +937,8 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   }, 1000);
   const gesicht = probe || solo ? null : Gesicht.baue({ lies, merke, notiz, fehler: kameraFehler, name: p => nameVon(p), melde: d => { if (d.an) hoerMerken({ gesicht: true }); netz?.daten(d); },
     sende: s => netz?.sende('gesicht', s, w => w.rolle === 'tisch'), stoppe: () => netz?.stoppe('gesicht'), pause: (ja, p) => netz?.pause('gesicht', ja, p) });
+  const gesten = gesicht && Gesten.baue({ lies, merke, notiz, video: () => gesicht.video, bereit: gesicht.laeuft, dran: amZug, beende: beendeZug });
+  if (gesten) new MutationObserver(gesten.stand).observe($('gesicht'), { attributes: true, attributeFilter: ['aria-pressed'] });
   $('gesicht').addEventListener('click', () => { if (gesichtAn()) hoerMerken({ gesicht: false }); }, true); // vor dem Ausschalten
   const status = () => {
     gesicht?.male();
@@ -1013,7 +1026,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
       const k = [karte(0, 150, 62), karte(1, 240, 62, p === 3), karte(2, 330, 62), karte(3, 150, 178), karte(4, 240, 178), karte(5, 150, 293, true), karte(5, 250, 293), karte(5, 340, 293), karte(6, 43, 83)].map((q, id) => ({ ...q, id: id + 1 })).filter((q, i) => p === 3 || i % 4);
       mit[p] = { ...mit[2], name: ['Jonas', 'Lena'][p - 3], kam: false, leben: MODI[ich.modus].leben - p, kommandeur: [0, p, 0, 0], karten: k, rest: [], marken: [], stand: 1 };
     }
-    $('einladen').textContent = 'Beenden'; $('ton').hidden = $('gesicht').hidden = $('geraete').hidden = $('koppeln').hidden = $('hilfe').hidden = true;
+    $('einladen').textContent = 'Beenden'; $('ton').hidden = $('gesicht').hidden = $('gesten').hidden = $('geraete').hidden = $('koppeln').hidden = $('hilfe').hidden = true;
   }
   $('einladen').onclick = () => { if (!probe) return $('einladedialog').showModal(); probetische.forEach(p => p.stopp()); location.reload(); };
   $('koppeln').onclick = () => $('dialog').showModal(); $('einladzu').onclick = () => $('einladedialog').close();

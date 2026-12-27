@@ -65,7 +65,7 @@ const Gesicht = {
     const leere = p => { const g = hole(p); g.an = g.da = false; g.v.srcObject = null; };
     male(); lege();
     return {
-      male,
+      male, video: meins, laeuft: () => !!strom,
       verbunden(p, da) { if (da) stand(); else leere(p); male(); },
       stream(p, s) { const g = hole(p); g.da = false; g.v.srcObject = s; g.v.play().catch(() => { }); male(); },
       daten(p, d) { // Meldung eines Mitspielers: sendet er, und will er mein Bild sehen?
