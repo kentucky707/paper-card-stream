@@ -61,7 +61,7 @@ const Gesicht = {
     const leere = () => { stromDa = duAn = false; deins.srcObject = null; };
     male(); lege();
     return {
-      male,
+      male, video: meins, laeuft: () => !!strom,
       verbunden(da) { if (da) stand(); else leere(); male(); },
       stream(s) { stromDa = false; deins.srcObject = s; deins.play().catch(() => { }); male(); },
       daten(d) { // Meldung des Gegenübers: sendet er, und will er mein Bild sehen?
