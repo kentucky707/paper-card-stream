@@ -122,12 +122,21 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
   function sichtZonen(p) {
     const { b, h } = p.mass, zonen = p.zonen.filter(z => !z.aus), box = zonen.map(z => { const w = Math.min(1, Math.max(z.w, 70 / b)), e = Math.min(1, Math.max(z.h, 96 / h)), x = zahl(z.x + z.w / 2 - w / 2, 0, 1 - w, 0), y = zahl(z.y + z.h / 2 - e / 2, 0, 1 - e, 0); return [x, y, x + w, y + e]; });
     for (const k of p.karten || []) {
-      const i = zoneFuer(zonen, k.x, k.y); if (i < 0) continue; const c = Math.abs(Math.cos(k.w)), s = Math.abs(Math.sin(k.w)), u = (34 * c + 47 * s) / b, v = (47 * c + 34 * s) / h, q = box[i], r = (n, f, g) => zahl(f(n * g / 12) * 12 / g, 0, 1, 0);
+      const i = zoneVon(zonen, k, p.mass, sichtMerker); if (i < 0) continue; const [u, v] = halbe(k, p.mass), q = box[i], r = (n, f, g) => zahl(f(n * g / 12) * 12 / g, 0, 1, 0);
       q[0] = Math.min(q[0], r(k.x - u, Math.floor, b)); q[1] = Math.min(q[1], r(k.y - v, Math.floor, h)); q[2] = Math.max(q[2], r(k.x + u, Math.ceil, b)); q[3] = Math.max(q[3], r(k.y + v, Math.ceil, h));
     }
     return zonen.map((z, i) => ({ ...z, x: box[i][0], y: box[i][1], w: box[i][2] - box[i][0], h: box[i][3] - box[i][1], nr: i }));
   }
-  // Eine Karte gehört zu der Zone, in der ihre Mitte liegt, sonst zur nächsten.
+  // Eine Karte gehört zu der Zone, in der ihr größter Teil liegt. Berührt sie keine, zählt die nächste.
+  // An der Grenze behält sie ihre Zone, bis eine andere deutlich mehr von ihr abdeckt. So springt sie nicht hin und her.
+  const sichtMerker = new Map(), halbe = (k, m) => { const c = Math.abs(Math.cos(k.w)), s = Math.abs(Math.sin(k.w)); return [(34 * c + 47 * s) / m.b, (47 * c + 34 * s) / m.h]; };
+  function zoneVon(zonen, k, m, merker) {
+    const [u, v] = halbe(k, m), lage = JSON.stringify(zonen.map(z => [z.x, z.y, z.w, z.h])); if (merker.lage !== lage) { merker.clear(); merker.lage = lage; }
+    const teil = zonen.map(z => Math.max(0, Math.min(k.x + u, z.x + z.w) - Math.max(k.x - u, z.x)) * Math.max(0, Math.min(k.y + v, z.y + z.h) - Math.max(k.y - v, z.y)) / (4 * u * v));
+    let i = teil.indexOf(Math.max(...teil)); if (i < 0) return -1; if (!teil[i]) i = zoneFuer(zonen, k.x, k.y);
+    const alt = merker.get(k.id); if (alt !== undefined && teil[alt] > 0 && teil[i] - teil[alt] < 0.15) i = alt;
+    merker.set(k.id, i); return i;
+  }
   function zoneFuer(zonen, x, y) { let best = -1, dm = 1e9; zonen.forEach((z, i) => { const dx = Math.max(z.x - x, 0, x - z.x - z.w), dy = Math.max(z.y - y, 0, y - z.y - z.h), e = dx * dx + dy * dy; if (e < dm) { dm = e; best = i; } }); return best; }
   function plane() {
     const W = brett.clientWidth, H = brett.clientHeight, p = besitzer(), v = video[S.sicht], hat = v.videoWidth > 0;
@@ -191,9 +200,10 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
     const d = einpassen(W, H, p.mass.b / p.mass.h), dreh = S.dreh && S.sicht === 'gegner'; teile = [{ r: [0, 0, 1, 1], d }];
     if (S.sicht === 'eigen' && S.eigen === 'karten') {
       for (const s of er.spuren) {
-        const quer = Math.abs(Math.sin(s.w)) > 0.7, bb = (quer ? 88 : 63) / p.mass.b * d[2], hh = (quer ? 63 : 88) / p.mass.h * d[3];
-        const f = lage(el('button', { className: `fund${s.name ? ' sicher' : ''}`, title: 'Karte festlegen', onclick: () => { if (!$('kartendialog').open) frageKarte(s); }, onpointerdown: e => { e.preventDefault(); frageKarte(s); } }, el('b', { textContent: s.name || (probe || EINGEBETTET || deckDa() ? 'Antippen' : 'Deckliste fehlt') })), d[0] + s.x / p.mass.b * d[2] - bb / 2, d[1] + s.y / p.mass.h * d[3] - hh / 2, bb, hh); R.append(f);
+        const um = s.umriss || s.q, xs = um.map(a => a[0]), ys = um.map(a => a[1]), x0 = Math.max(0, Math.min(...xs)), y0 = Math.max(0, Math.min(...ys)), bb = (Math.min(p.mass.b, Math.max(...xs)) - x0) / p.mass.b * d[2], hh = (Math.min(p.mass.h, Math.max(...ys)) - y0) / p.mass.h * d[3]; // der echte Umriss auf dem Tisch
+        const f = lage(el('button', { className: `fund${s.name ? ' sicher' : ''}`, title: 'Karte festlegen', onclick: () => { if (!$('kartendialog').open) frageKarte(s); }, onpointerdown: e => { e.preventDefault(); frageKarte(s); } }, el('b', { textContent: s.name || (probe || EINGEBETTET || deckDa() ? 'Antippen' : 'Deckliste fehlt') })), d[0] + x0 / p.mass.b * d[2], d[1] + y0 / p.mass.h * d[3], bb, hh); R.append(f);
       }
+      for (const [x, y, w, h] of er.rest) R.append(lage(el('div', { className: 'fund unklar' }, el('b', { textContent: 'Nicht erkannt' })), d[0] + x / p.mass.b * d[2], d[1] + y / p.mass.h * d[3], w / p.mass.b * d[2], h / p.mass.h * d[3]));
       return;
     }
     p.zonen.forEach((z, i) => {
@@ -217,11 +227,11 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
   }
   // Digitales Feld: erkannte Karten als Scryfall-Bild, nicht erkannte als eigenes Foto. Das Livebild erscheint hier nie.
   const kartenBilder = new Map();
-  const kachelFuer = (x, y) => { const i = zoneFuer(besitzer().zonen.filter(z => !z.aus), x, y); return teile.find(t => t.z?.nr === i); };
+  const kachelFuer = (x, y, k) => { const zonen = besitzer().zonen.filter(z => !z.aus), i = k ? zoneVon(zonen, k, besitzer().mass, sichtMerker) : zoneFuer(zonen, x, y); return teile.find(t => t.z?.nr === i); };
   function zeigeDigital(karten) {
     const da = new Set();
     for (const k of karten) {
-      const t = kachelFuer(k.x, k.y); if (!t) continue; da.add(k.id);
+      const t = kachelFuer(k.x, k.y, k); if (!t) continue; da.add(k.id);
       let e = kartenBilder.get(k.id); if (!e) { e = el('img', { className: 'karte' }); kartenBilder.set(k.id, e); $('digital').append(e); }
       const src = k.name ? k.img : fotos.get(k.id); e.className = k.name ? 'karte' : 'karte offen'; e.alt = k.name || 'Noch nicht erkannte Karte'; e.title = e.alt; if (src) { if (e.getAttribute('src') !== src) e.src = src; } else e.removeAttribute('src');
       const s = t.d[2] / (t.r[2] * du.mass.b), b = 63 * s, h = 88 * s; let u = (k.x - t.r[0]) / t.r[2], v = (k.y - t.r[1]) / t.r[3], w = k.w;
@@ -372,7 +382,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
   for (const g of lies('gelernt2', [])) if (!probe && (g.img === null || BILD_OK.test(g.img))) er.vorlagen.push({ name: g.name, img: g.img, m: Uint8Array.from(atob(g.m), c => c.charCodeAt(0)), gelernt: true });
   function karteninfo() {
     const i = $('karteninfo'); if (!i) return;
-    i.textContent = video.eigen.readyState < 2 ? 'Erst die Kamera verbinden.' : er.gestoert > 8 ? 'Das Bild passt nicht mehr zum leeren Feld. Vermutlich hat sich die Kamera bewegt. Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !er.bereit ? 'Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !ich.matte && !ich.gemessen ? 'Leg jetzt eine einzelne Karte aufs leere Feld.' : !er.vorlagen.length ? (EINGEBETTET ? 'Leg Karten hin, tippe sie an und benenne sie. Danach werden sie erkannt.' : 'Lade deine Deckliste, damit Karten erkannt werden.') : `${er.spuren.filter(s => s.name).length} von ${er.spuren.length} Karten erkannt. Falsch oder offen? Karte antippen.`;
+    i.textContent = video.eigen.readyState < 2 ? 'Erst die Kamera verbinden.' : er.gestoert > 8 ? 'Das Bild passt nicht mehr zum leeren Feld. Vermutlich hat sich die Kamera bewegt. Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !er.bereit ? 'Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !ich.matte && !ich.gemessen ? 'Leg jetzt eine einzelne Karte aufs leere Feld.' : !er.vorlagen.length ? (EINGEBETTET ? 'Leg Karten hin, tippe sie an und benenne sie. Danach werden sie erkannt.' : 'Lade deine Deckliste, damit Karten erkannt werden.') : `${er.spuren.filter(s => s.name).length} von ${er.spuren.length} Karten erkannt${er.rest.length ? `, ${er.rest.length === 1 ? 'eine Stelle ist' : er.rest.length + ' Stellen sind'} noch unklar` : ''}. Falsch oder offen? Karte antippen.`;
   }
   // Das leere Feld übersteht ein Neuladen der Seite, damit der Tisch mitten im Spiel nicht geräumt werden muss.
   const leerSichern = () => { if (!probe && er.leer) { let t = ''; for (let i = 0; i < er.leer.length; i += 8192) t += String.fromCharCode(...er.leer.subarray(i, i + 8192)); merke('leer', { code, ecken: ich.ecken, mass: er.leerMass, d: btoa(t) }); } };
@@ -380,9 +390,10 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
   leerLaden();
   function leerMerken() { if (video.eigen.readyState < 2) return; er.merkeLeer(video.eigen, ich.ecken, ich.mass); leerSichern(); planStand = ''; karteninfo(); anleitung(); }
   // Ausgeblendete Zonen verlassen das Gerät nicht als Kartendaten.
+  const beruehrt = (z, k, m) => { const [u, v] = halbe(k, m); return k.x + u > z.x && k.x - u < z.x + z.w && k.y + v > z.y && k.y - v < z.y + z.h; };
   const packe = (e, p) => {
     const m = p.mass, zu = (x, y) => p.zonen.some(z => z.aus && x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h), r3 = n => Math.round(n * 1000) / 1000;
-    const k = e.spuren.map(s => ({ id: s.id, name: s.name || '', img: s.img, getappt: !!s.getappt, x: r3(s.x / m.b), y: r3(s.y / m.h), w: Math.round(s.w * 50) / 50, lage: s.lage })).filter(s => !zu(s.x, s.y));
+    const k = e.spuren.map(s => ({ id: s.id, name: s.name || '', img: s.img, getappt: !!s.getappt, x: r3(s.x / m.b), y: r3(s.y / m.h), w: Math.round(s.w * 50) / 50, lage: s.lage })).filter(s => { const i = zoneVon(p.zonen, s, m, e.zonenMerker ||= new Map()); return !zu(s.x, s.y) && !(p.zonen[i]?.aus && beruehrt(p.zonen[i], s, m)); });
     const r = e.rest.map(q => [r3(q[0] / m.b), r3(q[1] / m.h), r3(q[2] / m.b), r3(q[3] / m.h)]).filter(q => !zu(q[0] + q[2] / 2, q[1] + q[3] / 2));
     return { t: 'karten', k, r };
   };
@@ -396,7 +407,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
     if (v.readyState >= 2) {
       bildlage(v);
       if (!ich.matte && !ich.gemessen) { if (formatSchaetzen()) { planStand = ''; melde(); } if (er.bereit) { const m = er.messe(v, ich.ecken, ich.mass); if (m) { ich.mass = m; ich.gemessen = true; leerSichern(); if (!erledigt[zk('eigen')]) ich.zonen = passendeZonen(ich.modus, m); notiz('Kartengröße gemessen'); melde(); planStand = ''; } } }
-      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { const d = packe(er, ich), s = JSON.stringify(d); schickeFotos(er, d, (id, u) => { netz?.daten({ t: 'foto', id, u }); if (solo) nimmFoto(id, u); }); funde = JSON.stringify(er.spuren.map(q => [q.id, q.name, Math.round(q.x), Math.round(q.y), Math.round(q.w * 5), Math.round(q.y)])); if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm({ karten: d.k, rest: d.r }); } }
+      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { const d = packe(er, ich), s = JSON.stringify(d); schickeFotos(er, d, (id, u) => { netz?.daten({ t: 'foto', id, u }); if (solo) nimmFoto(id, u); }); funde = JSON.stringify([er.spuren.map(q => [q.id, q.name, (q.umriss || q.q).map(a => a.map(n => Math.round(n / 2)))]), er.rest.map(r => r.map(n => Math.round(n / 8)))]); if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm({ karten: d.k, rest: d.r }); } }
       karteninfo();
     }
     anleitung();

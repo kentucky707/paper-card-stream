@@ -5,7 +5,7 @@ h1,h2,h3,header strong{font-family:"Iowan Old Style","Palatino Linotype",Palatin
 h1{font-size:clamp(40px,8vw,68px)}h2{font-size:28px}h3{font-size:19px}p{margin:.4em 0}
 button,input,select{font:inherit;color:inherit;min-height:44px;border-radius:8px;border:1px solid var(--linie);background:var(--flaeche);padding:8px 14px}
 button{cursor:pointer}button:hover{border-color:var(--akzent)}:focus-visible{outline:3px solid var(--akzent);outline-offset:2px}
-.haupt,[aria-pressed=true],[aria-current=true]{background:var(--akzent);color:var(--auf);border-color:var(--akzent);font-weight:650}.still{background:none}
+.haupt,[aria-pressed=true],[aria-current=true]{background:var(--akzent);color:var(--auf);border-color:var(--akzent);font-weight:650}.still:not([aria-pressed=true]){background:none}
 .reihe{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.reihe>*{flex:1}
 .seite{min-height:100%;display:grid;align-content:center;gap:28px;padding:24px;max-width:460px;margin:auto}
 form{display:grid;gap:14px}label{display:grid;gap:4px;color:var(--leise);font-size:15px}label input{color:var(--text)}
@@ -40,7 +40,7 @@ button:disabled{background:none;color:var(--leise);border-color:var(--linie);cur
 textarea{font:15px/1.5 ui-monospace,Consolas,monospace;width:100%;color:inherit;background:var(--grund);border:1px solid var(--linie);border-radius:8px;padding:10px;resize:vertical}.klein{font-size:13px;color:var(--leise)}
 #unten,#digital{position:absolute;inset:0}#digital{pointer-events:none}#unten div{position:absolute;background:#4a1a23;border-radius:8px;border:1px solid var(--linie)}
 .karte{position:absolute;border-radius:4.5%/3.3%;box-shadow:0 2px 8px #0009;transition:left .25s,top .25s,transform .25s;object-fit:fill;background:repeating-linear-gradient(45deg,#6b2a34 0 6px,#4a1a23 6px 12px)}
-.fund{position:absolute;border:2.5px solid var(--warn);border-radius:6px;background:none;padding:0;min-height:0;pointer-events:auto}.fund.sicher{border-color:var(--akzent)}.fund b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:180%;font-size:13px;line-height:1.2;background:#2b0c12e6;padding:3px 7px;border-radius:5px;width:max-content;max-width:120px}
+.fund{position:absolute;border:2.5px solid var(--warn);border-radius:6px;background:none;padding:0;min-height:0;pointer-events:auto}.fund.unklar{border-style:dashed;pointer-events:none}.fund.sicher{border-color:var(--akzent)}.fund b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:180%;font-size:13px;line-height:1.2;background:#2b0c12e6;padding:3px 7px;border-radius:5px;width:max-content;max-width:120px}
 #kartenausschnitt{width:150px;border-radius:8px;display:block;margin:12px 0}#deckdialog,#kartendialog{max-width:520px}
 .kante,.griffmitte{position:absolute;width:30px;height:30px;margin:-15px;min-height:0;padding:0;border-radius:8px;border:2px solid var(--grund);background:var(--akzent);touch-action:none;cursor:move}.griffmitte{width:46px;height:46px;margin:-23px;border-radius:50%;cursor:grab;opacity:.85}.griffmitte::after{content:"✥";color:var(--auf);font-size:22px}
 #rahmen .zonenlinie{stroke:var(--akzent);stroke-width:1.2;opacity:.75}.hinweis{flex-basis:100%;color:var(--leise)}
