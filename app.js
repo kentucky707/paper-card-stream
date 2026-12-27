@@ -112,7 +112,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   let du = null, zug = alt?.zug || { platz: 1, nr: 1 }, netz = null, probetische = [];
   if (solo) { du = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'partie', 'ton', 'gesicht', 'geraete', 'einladen']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
   const video = {}; for (const w of ['gegner', 'eigen']) video[w] = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
-  const S = { sicht: 'gegner', art: 'digital', geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null, meins: lies('meinsicht', true) };
+  const S = { sicht: 'gegner', art: 'digital', geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null, meins: lies('meinsicht', true), vorschau: lies('vorschau', true) };
 
   const sichern = () => { merke(zk('zonen'), ich.zonen); merke('ecken', ich.ecken); for (const k of ['matte', 'mass', 'gemessen', 'dreh', 'hoch']) merke(k, ich[k]); if (!probe) merke(`spiel-${code}-${platz}`, { ...ich, zug, deck: deck?.id || '' }); };
   const melde = () => { netz?.daten({ t: 'stand', s: ich, zug }); sichern(); };
@@ -244,19 +244,21 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     if (S.sicht === 'eigen' && S.eigen === 'marken') zeigeMarken(R, d, p.mass, lage);
   }
   // Eigenes Feld mit virtuellen Tokens über dem Livebild. Antippen öffnet das Menü, Tokens lassen sich ziehen.
+  let feldlage = null; // wo das eigene Feld im Reiter „Tokens und Counter“ liegt
   function zeigeMarken(R, d, mass, lage) {
+    feldlage = d;
     const b = 63 / mass.b * d[2], h = 88 / mass.h * d[3];
     for (const s of er.spuren) {
-      const quer = Math.abs(Math.sin(s.w)) > 0.7, bb = quer ? 88 / mass.b * d[2] : b, hh = quer ? 63 / mass.h * d[3] : h, auf = e => { e.preventDefault(); marken.menueKarte(s); };
-      const f = lage(el('button', { type: 'button', className: 'fund still', ariaLabel: `Counter auf ${s.name || 'unbenannte Karte'}`, title: s.name || 'Noch nicht erkannte Karte', onpointerdown: auf, onclick: auf }), d[0] + s.x / mass.b * d[2] - bb / 2, d[1] + s.y / mass.h * d[3] - hh / 2, bb, hh);
-      const a = Marken.auflage({ m: marken.counter(s.id) }, b); a.style.inset = 0; f.append(a); R.append(f);
+      const quer = Math.abs(Math.sin(s.w)) > 0.7, bb = quer ? 88 / mass.b * d[2] : b, hh = quer ? 63 / mass.h * d[3] : h, auf = e => marken.klick(s.id, e);
+      const f = lage(el('button', { type: 'button', className: `fund still${marken.wahl.has(s.id) ? ' gewaehlt' : ''}`, ariaLabel: `Counter auf ${s.name || 'unbenannte Karte'}`, title: s.name || 'Noch nicht erkannte Karte', onclick: auf }), d[0] + s.x / mass.b * d[2] - bb / 2, d[1] + s.y / mass.h * d[3] - hh / 2, bb, hh);
+      const a = Marken.auflage({ m: marken.counter(s.id) }, b); a.style.inset = 0; f.dataset.id = s.id; zieh(f, () => { }, () => { }, () => { }); f.append(a); R.append(f); // während des Drückens wird nicht neu gezeichnet
     }
     for (const t of marken.tokens()) {
       const bb = t.getappt ? h : b, hh = t.getappt ? b : h, ort = q => lage(e, d[0] + q.x * d[2] - bb / 2, d[1] + q.y * d[3] - hh / 2, bb, hh); let gezogen = false;
       const bild = el('img', { className: 'karte token', alt: '' }); if (t.img) bild.src = t.img; Object.assign(bild.style, { width: b + 'px', height: h + 'px', transform: `translate(-50%,-50%) rotate(${t.getappt ? 90 : 0}deg)` });
       const a = Marken.auflage(t, b); a.style.inset = 0;
-      const e = el('button', { type: 'button', className: 'eigentoken', ariaLabel: `Token ${t.name}`, title: t.name, onclick: () => { if (!gezogen) marken.menueToken(t.id); gezogen = false; } }, bild, a);
-      zieh(e, (dx, dy) => { if (gezogen || Math.hypot(dx, dy) > 6) { gezogen = true; const q = marken.bewege(t.id, t.x + dx / d[2], t.y + dy / d[3]); if (q) ort(q); } }, () => { gezogen = false; }, () => { if (gezogen) marken.abgelegt(t.id); });
+      const e = el('button', { type: 'button', className: `eigentoken${marken.wahl.has(t.id) ? ' gewaehlt' : ''}`, ariaLabel: `Token ${t.name}`, title: t.name, onclick: e => { if (!gezogen) marken.klick(t.id, e); gezogen = false; } }, bild, a); e.dataset.id = t.id;
+      zieh(e, (dx, dy) => { if (fokus.haelt()) return; if (gezogen || Math.hypot(dx, dy) > 6) { gezogen = true; const q = marken.bewege(t.id, t.x + dx / d[2], t.y + dy / d[3]); if (q) ort(q); } }, () => { gezogen = false; }, () => { if (gezogen) marken.abgelegt(t.id); });
       R.append(ort(t));
     }
   }
@@ -299,6 +301,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       Object.assign(e.style, { width: b + 'px', height: h + 'px', left: t.d[0] + u * t.d[2] - b / 2 + 'px', top: t.d[1] + v * t.d[3] - h / 2 + 'px', transform: `rotate(${w}rad)`, zIndex: 20 - k.lage });
       const inhalt = JSON.stringify([k.m, k.n, k.token && [k.name, k.img, k.wert], Math.round(b)]); let a = auflagen.get(k.id); // Counter stehen aufrecht, auch auf getappten Karten
       if (a?.inhalt !== inhalt) { a?.e.remove(); a = { inhalt, e: Marken.auflage(k, b) }; auflagen.set(k.id, a); e.after(a.e); }
+      a.e.classList.toggle('gewaehlt', f === FELD.mein && marken.wahl.has(k.id));
       const bb = k.getappt ? h : b, hh = k.getappt ? b : h; Object.assign(a.e.style, { width: bb + 'px', height: hh + 'px', left: t.d[0] + u * t.d[2] - bb / 2 + 'px', top: t.d[1] + v * t.d[3] - hh / 2 + 'px', zIndex: 20 - k.lage });
     }
     for (const [id, e] of kartenBilder) if (!da.has(id)) { e.remove(); kartenBilder.delete(id); auflagen.get(id)?.e.remove(); auflagen.delete(id); }
@@ -320,7 +323,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   }
   let gemalt = '';
   function rahmenbild() {
-    requestAnimationFrame(rahmenbild); plane(); planeMein(); zeigeZeiger(); malePfeile();
+    requestAnimationFrame(rahmenbild); plane(); planeMein(); zeigeZeiger(); malePfeile(); fokus.male();
     const v = video[S.sicht], p = besitzer(), dpr = Math.min(2, devicePixelRatio || 1), fein = { hell: S.hell, scharf: S.scharf ? 0.7 : 0 };
     // Nur zeichnen, wenn es ein neues Bild oder eine neue Einstellung gibt. Sonst bleibt die Grafikkarte ohne Nutzen ausgelastet.
     const digital = S.sicht === 'gegner' && S.art === 'digital', stand = JSON.stringify([planStand, digital && !S.lupe ? 0 : v.requestVideoFrameCallback ? [v.lauf, v.nr] : performance.now(), S.lupe && [S.lupe, video[S.lupe.sicht].nr], fein, S.dreh, p?.ecken, v.readyState > 1]);
@@ -379,6 +382,30 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     const b = f.brett.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; if (x < 0 || y < 0 || x > b.width || y > b.height) return null;
     return f.karten().reduce((a, k) => { const o = ortVon(f, k); return o && Math.abs(o.x - x) <= o.b / 2 && Math.abs(o.y - y) <= o.h / 2 && (!a || k.lage <= a.lage) ? k : a; }, null);
   }
+  // Karte unter dem Zeiger, egal in welcher Ansicht. false heißt: hier ist kein Spielfeld zu sehen.
+  function unterZeiger(e) {
+    if (S.sicht === 'eigen' && S.eigen !== 'marken' || !$('tisch').offsetWidth) return false; const x = e && document.elementFromPoint(e.clientX, e.clientY); if (!x?.closest('#flaeche')) return null;
+    if (S.sicht === 'eigen') { const id = +x.closest('[data-id]')?.dataset.id; return id ? { p: platz, id } : null; }
+    if (gemeinsam()) { const k = karteBei(FELD.mein, e); if (k) return { p: platz, id: k.id }; }
+    const k = du && karteBei(FELD.gegner, e); return k ? { p: solo ? platz : 3 - platz, id: k.id } : null;
+  }
+  const karteVon = z => (z.p === platz ? meineKarten : du?.karten || []).find(k => k.id === z.id);
+  const fokus = Fokus.neu({
+    flaeche: $('flaeche'), unter: unterZeiger, frei: e => marken.rechtsklick(e, null, eigeneStelle(e)), vorschau: () => S.vorschau, gegner: () => gegnername(), sende: d => netz?.daten(d), tasten: z => z.p === platz ? marken.kurz(z.id) : 'K Kopie als Token · Gedrückt halten zeigt sie beiden',
+    karte: z => { const k = karteVon(z); return k && { ...k, bild: k.name ? k.img : (z.p === platz ? meineFotos : fotos).get(k.id) }; },
+    ort: z => { const k = tischsicht() && karteVon(z); return k && (z.p !== platz || gemeinsam()) ? ortAufTisch(z) : null; },
+  });
+  // Stelle auf dem eigenen Feld (0 bis 1) unter dem Zeiger, null außerhalb
+  function eigeneStelle(e) {
+    const f = S.sicht === 'eigen' || solo ? FELD.gegner : FELD.mein, b = f.brett.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; if (S.sicht !== 'eigen' && !solo && !gemeinsam() || x < 0 || y < 0 || x > b.width || y > b.height) return null;
+    if (S.sicht === 'eigen') { const d = feldlage; return d && x >= d[0] && y >= d[1] && x <= d[0] + d[2] && y <= d[1] + d[3] ? [(x - d[0]) / d[2], (y - d[1]) / d[3]] : null; }
+    let a = null, weit = 40; for (const t of f.teile()) { const w = Math.hypot(Math.max(t.d[0] - x, 0, x - t.d[0] - t.d[2]), Math.max(t.d[1] - y, 0, y - t.d[1] - t.d[3])); if (w < weit) { weit = w; a = t; } } if (!a) return null; // knapp neben einer Zone zählt zu ihr
+    let u = zahl((x - a.d[0]) / a.d[2], 0, 1, 0.5), v = zahl((y - a.d[1]) / a.d[3], 0, 1, 0.5); if (f.dreh()) { u = 1 - u; v = 1 - v; } return [a.r[0] + u * a.r[2], a.r[1] + v * a.r[3]];
+  }
+  $('flaeche').addEventListener('contextmenu', e => { // langes Drücken mit dem Finger kommt hier ebenfalls an
+    const u = unterZeiger(e); if (u === false) return; e.preventDefault(); if (e.pointerType === 'touch' && u) return; // auf einer Karte zeigt langes Drücken sie groß
+    marken.rechtsklick(e, u && { id: u.id, fremd: u.p !== platz }, u ? null : eigeneStelle(e));
+  });
   function endeBei(e) {
     for (const [s, p] of [['schildmein', platz], ['schildgegner', 3 - platz]]) { const b = $(s).getBoundingClientRect(); if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom) return { p, id: null }; }
     for (const p of [platz, 3 - platz]) { if (p === platz ? !gemeinsam() : !du) continue; const k = karteBei(feldVon(p), e); if (k) return { p, id: k.id }; }
@@ -387,7 +414,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   $('flaeche').addEventListener('pointerdown', e => {
     geradeGezogen = false; if (!tischsicht() || !du || e.button || e.target.closest('.treffer') || e.pointerType === 'touch' && S.geste !== 'pfeil') return;
     const von = endeBei(e), F = $('flaeche'); if (!von) return;
-    const bewege = a => { if (!vorschau && Math.hypot(a.clientX - e.clientX, a.clientY - e.clientY) < 10) return; if (!vorschau) try { F.setPointerCapture(e.pointerId); } catch { } geradeGezogen = true; const b = F.getBoundingClientRect(); vorschau = { von, nach: { x: a.clientX - b.left, y: a.clientY - b.top, b: 0, h: 0 } }; };
+    const bewege = a => { if (fokus.haelt() || !vorschau && Math.hypot(a.clientX - e.clientX, a.clientY - e.clientY) < 10) return; if (!vorschau) try { F.setPointerCapture(e.pointerId); } catch { } geradeGezogen = true; const b = F.getBoundingClientRect(); vorschau = { von, nach: { x: a.clientX - b.left, y: a.clientY - b.top, b: 0, h: 0 } }; };
     const ende = a => {
       F.removeEventListener('pointermove', bewege); F.removeEventListener('pointerup', ende); F.removeEventListener('pointercancel', ende);
       const nach = vorschau && a.type === 'pointerup' && endeBei(a); vorschau = null; if (!nach || nach.p === von.p && nach.id === von.id) return;
@@ -399,8 +426,9 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   });
   meinFeld.addEventListener('click', e => { // eigenes Feld: Karte antippen öffnet ihr Menü mit Countern
     if (geradeGezogen || S.geste === 'pfeil') return; const k = karteBei(FELD.mein, e);
+    if (k && (marken.sammelt || e.ctrlKey || e.shiftKey || e.metaKey)) return marken.klick(k.id, e);
     if (zeiger.eigen && (!k || k.id === zeiger.eigen.id)) { markiere('eigen', null); netz?.daten({ t: 'ping', weg: 'mein' }); return; }
-    if (!k) return; if (k.id < 0) return marken.menueToken(k.id); const s = er.spuren.find(s => s.id === k.id); if (s) marken.menueKarte(s);
+    if (k) marken.klick(k.id, e);
   });
   brett.addEventListener('click', e => {
     if (geradeGezogen || S.sicht === 'gegner' && S.geste === 'pfeil') return;
@@ -422,6 +450,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   /* Werkzeugleiste */
   const knopf = (t, an, f) => { const k = el('button', { type: 'button', textContent: t, onclick: f }); if (an !== null) k.setAttribute('aria-pressed', an); return k; };
   const zonenEigen = () => { erledigt[zk('eigen')] = true; merke('erledigt', erledigt); }; // ab jetzt ordnet die App nichts mehr um
+  const vorschauknopf = () => Object.assign(knopf('Karten vergrößern', S.vorschau, () => { S.vorschau = !S.vorschau; merke('vorschau', S.vorschau); werkzeug(); }), { title: 'Zeigt die Karte unter der Maus groß, nur für dich. Gedrückt halten zeigt sie euch beiden, das geht immer.' });
   function werkzeug() {
     let hinweis;
     const W = $('werkzeug'), neu = f => () => { f(); planStand = ''; werkzeug(); };
@@ -429,14 +458,14 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     if (S.sicht === 'gegner') {
       const r = el('input', { type: 'range', min: 0.7, max: 2, step: 0.05, value: S.hell, oninput: e => S.hell = +e.target.value });
       W.replaceChildren(knopf('Digitales Spielbrett', S.art === 'digital', neu(() => { S.art = 'digital'; })), knopf('Live nach Zonen', S.art === 'zonen', neu(() => { S.art = 'zonen'; })), knopf('Live ganzes Feld', S.art === 'matte', neu(() => S.art = 'matte')), el('span', { className: 'abstand' }),
-        Object.assign(knopf('Zeigen', S.geste === 'zeigen', neu(() => { S.geste = 'zeigen'; S.lupe = null; $('lupe').hidden = true; })), { title: 'Karte antippen markiert sie bei euch beiden. Noch einmal oder auf eine freie Fläche tippen nimmt die Markierung weg.' }), ...(solo ? [] : [Object.assign(knopf('Pfeil ziehen', S.geste === 'pfeil', neu(() => { S.geste = 'pfeil'; })), { title: 'Von einer Karte zu einer anderen oder zu einem Namen ziehen. Mit der Maus geht das jederzeit, auch ohne diesen Knopf. Einen Pfeil antippen entfernt ihn.' })]), knopf('Lupe', S.geste === 'lupe', neu(() => S.geste = 'lupe')), ...(solo ? [] : [Object.assign(knopf('Pfeile löschen', null, () => { pfeile.mein = []; sendePfeile(); }), { disabled: !pfeile.mein.length, title: 'Nimmt alle deine Pfeile weg' })]), el('span', { className: 'abstand' }),
+        Object.assign(knopf('Zeigen', S.geste === 'zeigen', neu(() => { S.geste = 'zeigen'; S.lupe = null; $('lupe').hidden = true; })), { title: 'Karte antippen markiert sie bei euch beiden. Noch einmal oder auf eine freie Fläche tippen nimmt die Markierung weg.' }), ...(solo ? [] : [Object.assign(knopf('Pfeil ziehen', S.geste === 'pfeil', neu(() => { S.geste = 'pfeil'; })), { title: 'Von einer Karte zu einer anderen oder zu einem Namen ziehen. Mit der Maus geht das jederzeit, auch ohne diesen Knopf. Einen Pfeil antippen entfernt ihn.' })]), knopf('Lupe', S.geste === 'lupe', neu(() => S.geste = 'lupe')), vorschauknopf(), ...(solo ? [] : [Object.assign(knopf('Pfeile löschen', null, () => { pfeile.mein = []; sendePfeile(); }), { disabled: !pfeile.mein.length, title: 'Nimmt alle deine Pfeile weg' })]), el('span', { className: 'abstand' }),
         ...(solo ? [] : [knopf('Eigenes Feld', S.meins, neu(() => { S.meins = !S.meins; merke('meinsicht', S.meins); }))]), ...(gemeinsam() && !S.dreh ? [] : [knopf('Drehen', S.dreh, neu(() => S.dreh = !S.dreh))]),
         ...(S.art === 'digital' ? [] : [knopf('Schärfen', S.scharf, neu(() => S.scharf = !S.scharf)), el('label', {}, 'Helligkeit', r)])); // wirkt nur auf das Livebild
       return;
     }
     if (S.eigen === 'marken') {
       let sicher = false; const weg = knopf('Alles abräumen', null, () => { if (!sicher) { sicher = true; weg.textContent = 'Wirklich alles abräumen?'; return; } marken.raeumeAb(); werkzeug(); });
-      return W.replaceChildren(Object.assign(knopf('Token auflegen', null, marken.token), { className: 'haupt' }), knopf('Counter auf mich', null, marken.menueSpieler), knopf('Tokens enttappen', null, marken.enttappe), weg, el('span', { className: 'hinweis', textContent: 'Tippe eine Karte oder ein Token an, um Counter aufzulegen. Tokens kannst du verschieben. Dein Gegner sieht alles auf seinem digitalen Spielbrett.' }));
+      return W.replaceChildren(Object.assign(knopf('Token auflegen', null, () => marken.token()), { className: 'haupt' }), knopf('Counter auf mich', null, marken.menueSpieler), knopf('Tokens enttappen', null, marken.enttappe), knopf('Rückgängig', null, marken.zurueck), weg, vorschauknopf(), knopf('Tastenkürzel', null, marken.hilfe), el('span', { className: 'hinweis', textContent: 'Tippe eine Karte oder ein Token an, um Counter aufzulegen. Schneller geht es mit der Maus darüber und einer Taste: T tappen, + Counter, K Kopie.' }));
     }
     const teil = [knopf('1. Feld', S.eigen === 'ecken', neu(() => S.eigen = 'ecken')), knopf('2. Zonen', S.eigen === 'zonen', neu(() => S.eigen = 'zonen')), knopf('3. Karten', S.eigen === 'karten', neu(() => S.eigen = 'karten')), el('span', { className: 'abstand' })];
     if (S.eigen === 'ecken') {
@@ -554,7 +583,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm({ karten: d.k, rest: d.r, marken: d.m }); }
   }
   marken = Marken.neu({ er, ich, online: !EINGEBETTET, notiz, lies: () => lies(`marken-${code}-${platz}`, null), merke: m => merke(`marken-${code}-${platz}`, m), geaendert: () => verschicke(), korrigiere: s => frageKarte(s),
-    zeigeGegner: n => { netz?.daten({ t: 'karte', name: n }); notiz(`Dem Gegner gezeigt: ${n}`); }, spielerNeu: () => anzeigen() });
+    zeigeGegner: n => { netz?.daten({ t: 'karte', name: n }); notiz(`Dem Gegner gezeigt: ${n}`); }, spielerNeu: () => anzeigen(), wahlNeu: () => { meinStand++; }, unter: () => { const u = unterZeiger(fokus.maus()); return u && { id: u.id, fremd: u.p !== platz }; }, fremde: id => du?.karten?.find(k => k.id === id) });
   const nimm = d => { const neu = JSON.stringify(d.marken) !== JSON.stringify(du.marken); du.marken = d.marken; if (neu) anzeigen(); du.karten = d.karten; du.rest = d.rest; du.stand = (du.stand || 0) + 1; };
   const FOTO_OK = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,40000}$/, gesendet = new Set(); // je Karte und Lage ein Foto
   const nimmFoto = (id, u) => { if (Number.isInteger(id) && FOTO_OK.test(u) && (fotos.has(id) || fotos.size < 60)) { fotos.set(id, u); if (du) du.stand = (du.stand || 0) + 1; } };
@@ -670,7 +699,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   function neuePartie() {
     clearTimeout(partieUhr); gefragtSeit = 0; partieknopf(); for (const wer of ['ich', 'du']) vergiss(wer);
     for (const p of [ich, du]) if (p) Object.assign(p, { leben: MODI[ich.modus].leben, gift: 0, kommandeur: 0 });
-    marken.raeumeAb(); markiere('gegner', null); markiere('eigen', null);
+    marken.waehleAb(); marken.raeumeAb(); marken.vergissSchritte(); markiere('gegner', null); markiere('eigen', null);
     const erster = 3 - zug.erster; notiz('Nächste Partie'); setzeZug({ platz: erster, nr: zug.nr + 1, start: true, erster }); // wer eben nicht begonnen hat, beginnt jetzt
     melde(); anzeigen(); werkzeug();
   }
@@ -799,6 +828,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
         if (d.t === 'gesicht') gesicht?.daten(d);
         if (d.t === 'ton') { duTon = d.an === true; anzeigen(); }
         if (d.t === 'pfeile') pfeile.gegner = Pfeile.pruefe(d.l);
+        if (d.t === 'fokus') fokus.nimm(d);
         if (d.t === 'pfeilweg') { pfeile.mein = pfeile.mein.filter(a => a.nr !== d.nr); sendePfeile(); }
         if (d.t === 'partie') partieNachricht(d.was);
         if (d.t === 'karten' && du) nimm(pruefeKarten(d));
