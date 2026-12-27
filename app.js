@@ -179,7 +179,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       const imBild = q => q.every(([x, y]) => x >= d[0] - 0.5 && y >= d[1] - 0.5 && x <= d[0] + d[2] + 0.5 && y <= d[1] + d[3] + 0.5);
       const nimmEcken = q => { const n = q.map(([x, y]) => abbilden(zurKamera, (x - d[0]) / d[2], (y - d[1]) / d[3]).map(w => zahl(w, 0, 1, 0))); if (!istKonvex(n)) return; ich.ecken = n; setzeAlle(); };
       const grenze = ([x, y]) => [zahl(x, d[0], d[0] + d[2], 0), zahl(y, d[1], d[1] + d[3], 0)];
-      const fertig = () => { S.auto = false; merke('auto', false); neuerMassstab(); werkzeug(); };
+      const fertig = () => { S.auto = false; merke('auto', false); feldGezogen(); werkzeug(); };
       const griff = (klasse, titel, ort, bewege) => {
         const e = el('button', { type: 'button', className: klasse, title: titel, ariaLabel: titel }); griffe.push({ e, ort }); R.append(e);
         zieh(e, (dx, dy, s) => bewege(dx, dy, s), lies4, fertig);
@@ -373,7 +373,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
         el('span', { className: 'hinweis', textContent: 'Dreh das Bild, bis es so liegt, wie du am Tisch sitzt. Zieh dann Ecken und Kanten auf dein Spielfeld. Der Punkt in der Mitte verschiebt das ganze Feld.' }));
       else teil.push(el('label', {}, c, 'Eckmarker suchen'), el('span', { id: 'markerinfo', textContent: S.auto ? `${S.gefunden} von 4 gefunden` : 'Ziehe die gelben Punkte auf die Ecken der Matte.' }));
     } else if (S.eigen === 'karten') {
-      teil.push(el('span', { id: 'karteninfo' }), knopf('Leeres Feld merken', null, leerMerken), ...(ich.matte ? [] : [knopf('Karte neu messen', null, () => { ich.gemessen = false; karteninfo(); })]), ...(probe || EINGEBETTET ? [] : [knopf(deck ? `Deck: ${deck.name}` : 'Deck wählen', null, () => zeigeDeck())]));
+      teil.push(el('span', { id: 'karteninfo' }), knopf('Kamera verrutscht', null, neuAusrichten), knopf('Leeres Feld merken', null, leerMerken), ...(ich.matte ? [] : [knopf('Karte neu messen', null, () => { ich.gemessen = false; karteninfo(); })]), ...(probe || EINGEBETTET ? [] : [knopf(deck ? `Deck: ${deck.name}` : 'Deck wählen', null, () => zeigeDeck())]));
     } else {
       const z = ich.zonen[S.wahl], v = el('select', { ariaLabel: 'Vorlage', onchange: neu.call(null, () => { }) });
       v.append(el('option', { textContent: 'Vorlage laden …', value: '' }), el('option', { textContent: 'Commander', value: 'commander' }), el('option', { textContent: 'Standard', value: 'standard' }));
@@ -395,6 +395,21 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   $('reiter').onclick = e => { clearTimeout(zurueck); if (e.target.dataset.sicht) { S.sicht = e.target.dataset.sicht; if (e.target.dataset.eigen) S.eigen = e.target.dataset.eigen; else if (S.sicht === 'eigen' && S.eigen === 'marken') S.eigen = 'karten'; reiter(); } };
 
   // Nach jeder Änderung am Feld stimmen Leerbild und Kartengröße nicht mehr.
+  // Ist beides schon bekannt, bleibt es beim Nachziehen der Ecken erhalten: Maße aus dem alten Feld übertragen, Tisch um die Karten herum neu lernen.
+  function feldGezogen() {
+    const v = video.eigen; if (ich.matte || !ich.gemessen || !er.bereit || !er.ecken || v.readyState < 2) return neuerMassstab();
+    const T = homographie(er.ecken, [[0, 0], [ich.mass.b, 0], [ich.mass.b, ich.mass.h], [0, ich.mass.h]]), q = ich.ecken.map(p => abbilden(T, ...p)), l = (a, b) => Math.hypot(q[a][0] - q[b][0], q[a][1] - q[b][1]);
+    ich.mass = { b: zahl(Math.round((l(0, 1) + l(2, 3)) / 2), 150, 3000, ich.mass.b), h: zahl(Math.round((l(1, 2) + l(3, 0)) / 2), 100, 3000, ich.mass.h) };
+    er.lerneUmKarten(v, ich.ecken, ich.mass); if (!erledigt[zk('eigen')]) ich.zonen = passendeZonen(ich.modus, ich.mass); leerSichern(); planStand = '';
+  }
+  // Nach einem Stoß gegen die Kamera: Feld nachziehen, Karten bleiben liegen.
+  function feldNachziehen(ecken) { ich.ecken = ecken; er.vorher = null; er.gestoert = 0; er.merkbild = null; leerSichern(); planStand = ''; notiz('Kamera verrutscht, Feld nachgezogen'); melde(); }
+  function neuAusrichten() {
+    const v = video.eigen; if (v.readyState < 2) return; if (!er.bereit) return notiz('Merke zuerst das leere Feld');
+    const e = er.versatz(er.klein(er.hole(v, ich.ecken, ich.mass)), false); if (e) return feldNachziehen(e);
+    if (er.letzterVersatz && er.letzterVersatz.treffer >= 16 && er.letzterVersatz.bewegt < 4 && !er.gestoert) return notiz('Das Feld sitzt noch richtig');
+    er.lerneUmKarten(v, ich.ecken, ich.mass); leerSichern(); planStand = ''; karteninfo(); notiz('Tisch neu gelernt. Sitzt der Rahmen nicht, zieh unter „1. Feld“ die Ecken nach');
+  }
   function neuerMassstab() { er.leer = null; er.spuren = []; er.rest = []; if (!ich.matte) ich.gemessen = false; formatSchaetzen(); planStand = ''; }
   function formatSchaetzen() { // Seitenverhältnis des Felds aus dem Kamerabild
     const v = video.eigen; if (ich.matte || ich.gemessen || !v.videoWidth) return false;
@@ -444,7 +459,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   er.vorlagen = passendGelernt();
   function karteninfo() {
     const i = $('karteninfo'); if (!i) return;
-    i.textContent = video.eigen.readyState < 2 ? 'Erst die Kamera verbinden.' : er.gestoert > 8 ? 'Das Bild passt nicht mehr zum leeren Feld. Vermutlich hat sich die Kamera bewegt. Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !er.bereit ? 'Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !ich.matte && !ich.gemessen ? 'Leg jetzt eine einzelne Karte aufs leere Feld.' : !er.vorlagen.length ? (EINGEBETTET ? 'Leg Karten hin, tippe sie an und benenne sie. Danach werden sie erkannt.' : deck ? $('deckinfo').textContent : 'Wähle dein Deck, damit Karten erkannt werden.') : `${er.spuren.filter(s => s.name).length} von ${er.spuren.length} Karten erkannt${er.rest.length ? `, ${er.rest.length === 1 ? 'eine Stelle ist' : er.rest.length + ' Stellen sind'} noch unklar` : ''}. Falsch oder offen? Karte antippen.`;
+    i.textContent = video.eigen.readyState < 2 ? 'Erst die Kamera verbinden.' : er.gestoert > 8 ? 'Das Bild passt nicht mehr zum leeren Feld. Vermutlich hat sich die Kamera bewegt. Lass die Karten liegen und tippe auf „Kamera verrutscht“.' : !er.bereit ? 'Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !ich.matte && !ich.gemessen ? 'Leg jetzt eine einzelne Karte aufs leere Feld.' : !er.vorlagen.length ? (EINGEBETTET ? 'Leg Karten hin, tippe sie an und benenne sie. Danach werden sie erkannt.' : deck ? $('deckinfo').textContent : 'Wähle dein Deck, damit Karten erkannt werden.') : `${er.spuren.filter(s => s.name).length} von ${er.spuren.length} Karten erkannt${er.rest.length ? `, ${er.rest.length === 1 ? 'eine Stelle ist' : er.rest.length + ' Stellen sind'} noch unklar` : ''}. Falsch oder offen? Karte antippen.`;
   }
   // Das leere Feld übersteht ein Neuladen der Seite, damit der Tisch mitten im Spiel nicht geräumt werden muss.
   const leerSichern = () => { if (!probe && er.leer) { let t = ''; for (let i = 0; i < er.leer.length; i += 8192) t += String.fromCharCode(...er.leer.subarray(i, i + 8192)); merke('leer', { code, ecken: ich.ecken, mass: er.leerMass, d: btoa(t) }); } };
@@ -476,6 +491,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       bildlage(v);
       if (!ich.matte && !ich.gemessen) { if (formatSchaetzen()) { planStand = ''; melde(); } if (er.bereit) { const m = er.messe(v, ich.ecken, ich.mass); if (m) { ich.mass = m; ich.gemessen = true; leerSichern(); if (!erledigt[zk('eigen')]) ich.zonen = passendeZonen(ich.modus, m); notiz('Kartengröße gemessen'); melde(); planStand = ''; } } }
       else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { marken.abgleich(); verschicke(); funde = JSON.stringify([er.spuren.map(q => [q.id, q.name, q.versuche > 5, (q.umriss || q.q).map(a => a.map(n => Math.round(n / 2)))]), er.rest.map(r => r.map(n => Math.round(n / 8)))]); }
+      if (er.stoss && !(ich.matte && S.auto)) { const e = er.stoss; er.stoss = null; feldNachziehen(e); }
       karteninfo();
     }
     anleitung();
@@ -579,7 +595,8 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   if (ich.gemessen && !ich.matte && !erledigt[zk('eigen')]) ich.zonen = passendeZonen(ich.modus, ich.mass); // Zonen aus älteren Versionen waren oft kleiner als die Karten
   const SCHRITTE = [
     { name: 'Kamera verbinden', fertig: () => lage.kam, text: () => lage.handy ? 'Dein Handy ist verbunden. Tippe dort auf „Kamera starten“.' : 'Dein Handy filmt den Tisch, hier siehst du das Bild.', tun: ['Kamera verbinden', () => $('dialog').showModal()] },
-    { name: 'Leeren Tisch zeigen', ort: 'ecken', fertig: () => er.bereit && er.gestoert < 9, text: () => er.gestoert > 8 ? 'Das Bild passt nicht mehr, vermutlich hat sich die Kamera bewegt. Räum den Tisch leer und merke ihn neu.' : 'Räum den Tisch leer, auch Hände und Würfel. Liegt mehr im Bild als dein Spielfeld, zieh den gelben Rahmen passend.', tun: ['Tisch ist leer, merken', leerMerken] },
+    { name: 'Leeren Tisch zeigen', ort: 'ecken', fertig: () => er.bereit, text: () => 'Räum den Tisch leer, auch Hände und Würfel. Liegt mehr im Bild als dein Spielfeld, zieh den gelben Rahmen passend.', tun: ['Tisch ist leer, merken', leerMerken] },
+    { name: 'Feld neu ausrichten', ort: 'karten', fertig: () => er.gestoert < 9, text: () => 'Das Bild passt nicht mehr, vermutlich hat sich die Kamera bewegt. Lass die Karten liegen.', tun: ['Kamera verrutscht', neuAusrichten] },
     { name: 'Erste Karte hinlegen', ort: 'karten', fertig: () => ich.matte || ich.gemessen, text: () => 'Leg eine einzelne Karte hin und nimm die Hand weg. Kartengröße und Zonen stellen sich danach von selbst ein.' },
     ...(EINGEBETTET ? [] : [{ name: 'Deck wählen', ort: 'karten', fertig: () => deckDa() || erledigt.deck, text: () => 'Danach erkennt die App deine Karten von selbst. Du musst sie nicht einzeln auflegen oder zuordnen.', tun: ['Deck wählen', () => zeigeDeck()], ohne: haken('deck') }]),
     ...(solo || platz === 2 ? [] : [{ name: 'Mitspieler einladen', fertig: () => lage.tisch, text: () => 'Dein Tisch ist bereit. Schick deinem Mitspieler den Link.', tun: ['Mitspieler einladen', () => $('einladedialog').showModal()] }])];

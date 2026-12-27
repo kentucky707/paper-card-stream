@@ -96,7 +96,7 @@ class Erkenner {
   }
   // Entzerrtes Bild des Feldes mit 2 Bildpunkten je Millimeter
   hole(video, ecken, mass) {
-    const f = Math.min(2, 1600 / mass.b); this.f = f; this.mass = mass;
+    const f = Math.min(2, 1600 / mass.b); this.f = f; this.mass = mass; this.ecken = ecken;
     const W = this.W = Math.round(mass.b * f), H = this.H = Math.round(mass.h * f);
     if (this.leinwand.width !== W || this.leinwand.height !== H) { this.leinwand.width = this.kopie.width = W; this.leinwand.height = this.kopie.height = H; }
     this.bild.zeichne(video, eckenZuH(ecken), [{ r: [0, 0, 1, 1], d: [0, 0, W, H] }]);
@@ -111,7 +111,22 @@ class Erkenner {
     }
     return o;
   }
-  merkeLeer(video, ecken, mass) { const k = this.klein(this.hole(video, ecken, mass)); this.leer = k.slice(); this.runde = 0; this.vergessen(k); this.leerMass = `${this.w}x${this.h}`; this.spuren = []; this.rest = []; this.restAlt = []; this.vorher = null; this.gestoert = 0; }
+  merkeLeer(video, ecken, mass) { const k = this.klein(this.hole(video, ecken, mass)); this.leer = k.slice(); this.runde = 0; this.vergessen(k); this.leerMass = `${this.w}x${this.h}`; this.spuren = []; this.rest = []; this.restAlt = []; this.vorher = null; this.gestoert = 0; this.merkbild = null; }
+  // Wohin ist das Kamerabild gerutscht? Vergleicht mit dem letzten ruhigen Bild und liefert die neuen Feldecken.
+  // Von selbst nur bei eindeutigem Ergebnis: Punkte weit über das Feld verteilt, und kaum etwas ist an seinem Platz geblieben.
+  versatz(k, sicher = true) {
+    const alt = this.merkbild?.length === k.length ? this.merkbild : this.leer; if (!alt || alt.length !== k.length) return null;
+    const { w, h } = this, r = findeVersatz(alt, k, w, h); this.letzterVersatz = r; if (!r || r.bewegt < 4) return null;
+    if (sicher ? r.treffer < 16 || r.weite < w * 0.25 || r.hoehe < h * 0.15 || r.ruhend > r.treffer * 0.5 : r.treffer < 10) return null;
+    const K = eckenZuH(this.ecken), ecken = [[0, 0], [w, 0], [w, h], [0, h]].map(p => { const [u, v] = abbilden(r.H, ...p); return abbilden(K, u / w, v / h); });
+    return istKonvex(ecken) && ecken.every(p => p.every(n => n > -0.6 && n < 1.6)) ? ecken : null;
+  }
+  // Das leere Feld neu lernen, während Karten liegen: alles, was sich vom Tisch abhebt, wird aus dem Bild herausgerechnet.
+  // Die Karten behalten ihre Namen, sobald sie an ihrem neuen Platz wiedererkannt werden.
+  lerneUmKarten(video, ecken, mass) {
+    const alt = [...this.spuren.filter(s => s.name && !s.verdeckt), ...this.fort]; this.merkeLeer(video, ecken, mass); const k = this.klein(this.px); this.leer = k.slice(); this.vergessen(k, null, true);
+    this.fort = alt.map(s => Object.assign(s, { seit: Date.now() }));
+  }
   get bereit() { return !!this.leer; }
 
   // Kleine Verschiebung der Kamera (bis etwa 7 mm) am leeren Bild ausgleichen.
@@ -178,25 +193,31 @@ class Erkenner {
   }
   // Karten ohne Vergleich mit dem leeren Feld suchen: alles, was sich mit deutlichen Kanten von der Tischfläche abhebt.
   // Findet Karten, die beim Merken schon dalagen, und nimmt sie nachträglich aus dem leeren Feld heraus.
-  vergessen(k, m) {
+  vergessen(k, m, alles = false) {
     const { w, h } = this, n = w * h, mm = 2 / this.f, glatt = new Uint8Array(n); let neu = 0;
     for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x; let e = 0; for (let c = 0; c < 3; c++) e = Math.max(e, Math.abs(k[(i + 2) * 3 + c] - k[(i - 2) * 3 + c]), Math.abs(k[(i + 2 * w) * 3 + c] - k[(i - 2 * w) * 3 + c])); glatt[i] = e < KANTE ? 1 : 0; }
     const { marke, liste } = this.flecken(glatt), tisch = new Set(liste.filter(f => f.n * mm * mm > KARTE.b * KARTE.h * 2.2).map(f => f.nr)), z = new Uint8Array(n);
     for (let i = 0; i < n; i++) z[i] = tisch.has(marke[i]) || m?.[i] ? 0 : 1;
+    if (alles) {
+      const loch = new Uint8Array(n).fill(1), R = Math.ceil(5 / mm), { marke: mk, liste: teile } = this.flecken(this.kern(z, 1)), gross = new Set(teile.filter(f => f.n * mm * mm > 700).map(f => f.nr));
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (gross.has(mk[y * w + x])) for (let v = Math.max(0, y - R); v <= Math.min(h - 1, y + R); v++) loch.fill(0, v * w + Math.max(0, x - R), v * w + Math.min(w, x + R + 1));
+      this.fuelle(loch); return gross.size;
+    }
     for (const f of this.flecken(this.kern(z, 3)).liste) {
       if (f.n * mm * mm < 2500) continue; const form = this.kartenform(f); if (!form) continue;
       if (this.spuren.some(s => Math.hypot(s.x - mitteVon(form.q)[0], s.y - mitteVon(form.q)[1]) < 30)) continue;
       if (!this.vorlagen.length || !this.sicher(this.bestimmeFrei(form.q))) continue; // nur Karten aus der Deckliste, sonst gälten Muster einer Matte als Karten
       // Tischfarbe rundherum weich in die Kartenfläche übernehmen
-      const loch = new Uint8Array(n).fill(1); this.raeume(loch, form.q, 6); let x0 = w, x1 = 0, y0 = h, y1 = 0; for (let i = 0; i < n; i++) if (!loch[i]) { const x = i % w, y = (i / w) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-      const quelle = this.leer.slice(); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        const i = y * w + x; if (loch[i]) continue; const s = [0, 0, 0]; let g = 0;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { let a = x, b = y, d = 0; while (a >= 0 && b >= 0 && a < w && b < h && !loch[b * w + a]) { a += dx; b += dy; d++; } if (a < 0 || b < 0 || a >= w || b >= h) continue; const j = (b * w + a) * 3; g += 1 / d; for (let c = 0; c < 3; c++) s[c] += quelle[j + c] / d; }
-        if (g) for (let c = 0; c < 3; c++) this.leer[i * 3 + c] = s[c] / g;
-      }
-      neu++;
+      const loch = new Uint8Array(n).fill(1); this.raeume(loch, form.q, 6); this.fuelle(loch); neu++;
     }
     return neu;
+  }
+  // Tischfarbe vom Rand her weich in die Lücken des leeren Felds übernehmen
+  fuelle(loch) {
+    const { w, h } = this, quelle = this.leer.slice(), S = new Float32Array(w * h * 4);
+    const lauf = (start, schritt, laenge) => { let d = 0, j = -1; for (let n = 0, i = start; n < laenge; n++, i += schritt) { if (loch[i]) { j = i * 3; d = 0; continue; } d++; if (j < 0) continue; const g = 1 / d; for (let c = 0; c < 3; c++) S[i * 4 + c] += quelle[j + c] * g; S[i * 4 + 3] += g; } };
+    for (let y = 0; y < h; y++) { lauf(y * w, 1, w); lauf(y * w + w - 1, -1, w); } for (let x = 0; x < w; x++) { lauf(x, w, h); lauf((h - 1) * w + x, -w, h); }
+    for (let i = 0; i < w * h; i++) if (!loch[i] && S[i * 4 + 3]) for (let c = 0; c < 3; c++) this.leer[i * 3 + c] = S[i * 4 + c] / S[i * 4 + 3];
   }
   flecken(m) {
     const { w, h } = this, marke = new Int32Array(w * h), aus = [], st = [];
@@ -400,11 +421,17 @@ class Erkenner {
       const z = new Uint16Array(bw * bh); let n = 0;
       for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const i = (y * w + x) * 3; if (Math.max(Math.abs(k[i] - this.vorher[i] * g[0]), Math.abs(k[i + 1] - this.vorher[i + 1] * g[1]), Math.abs(k[i + 2] - this.vorher[i + 2] * g[2])) > 35) z[((y / B) | 0) * bw + ((x / B) | 0)]++; }
       for (let i = 0; i < z.length; i++) if (z[i] > 8) { unruhe[i] = 1; n++; }
+      // Nach jeder Unruhe prüfen, ob das ganze Bild verrutscht ist, bevor irgendeine Karte als bewegt gilt
+      this.stoss = null; if (n > unruhe.length * 0.01) this.aufruhr = true;
+      else if (this.aufruhr || this.gestoert && this.gestoert % 4 === 1) { this.aufruhr = false; const e = this.versatz(k); if (e) { this.stoss = e; this.vorher = null; return null; } }
+      if (!this.aufruhr && !this.gestoert) this.merkbild = k;
       this.unruhig = n > unruhe.length * 0.6; if (this.unruhig) { this.vorher = k; return null; } // ganzes Bild in Bewegung. Ein Arm im Bild hält den Rest nicht auf.
     }
     this.vorher = k; this.runde = (this.runde || 0) + 1; this.ausrichten(k);
     const mm = 2 / this.f, bewegt = q => { const xs = q.map(p => p[0] / mm / B), ys = q.map(p => p[1] / mm / B); for (let y = Math.max(0, Math.floor(Math.min(...ys))); y <= Math.min(bh - 1, Math.max(...ys)); y++) for (let x = Math.max(0, Math.floor(Math.min(...xs))); x <= Math.min(bw - 1, Math.max(...xs)); x++) if (unruhe[y * bw + x]) return true; return false; };
     let m = this.maske(k); if (this.runde % 5 === 3 && this.vergessen(k, m)) m = this.maske(k);
+    // Außerhalb des Kamerabilds liegt nichts: dort steht die Füllfarbe aus bild.js
+    for (let i = 0; i < m.length; i++) if (m[i] && k[i * 3] === 33 && k[i * 3 + 1] === 13 && k[i * 3 + 2] === 18) m[i] = 0;
     let belegt = 0; for (let i = 0; i < m.length; i++) belegt += m[i];
     if (belegt > m.length * 0.6) { this.gestoert++; return null; } // Kamera verrutscht oder Feld geändert
     this.gestoert = 0;
