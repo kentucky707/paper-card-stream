@@ -51,3 +51,4 @@ textarea{font:15px/1.5 ui-monospace,Consolas,monospace;width:100%;color:inherit;
 @media(max-width:820px){#netzstatus{order:9}}
 #nureine{margin-top:10px;width:100%}
 .karte.offen{outline:2px dashed var(--warn);outline-offset:2px}#unten span{position:absolute;display:grid;place-items:center;text-align:center;padding:4px;font-size:13px;line-height:1.25;color:var(--leise);border:2px dashed var(--linie);border-radius:8px;overflow:hidden}
+#messung{margin:0;font-size:14px;line-height:1.5;color:var(--leise)}
