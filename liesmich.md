@@ -1,4 +1,4 @@
-# Papiertisch
+# Tafelrunde
 
 Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite ohne eigenen Server.
 
