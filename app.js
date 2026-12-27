@@ -8,9 +8,15 @@ const gekuerzt = (s, n) => typeof s === 'string' ? s.slice(0, n) : '';
 const neuerCode = () => [...crypto.getRandomValues(new Uint32Array(8))].map(n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
 const saubererCode = s => (s || '').toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 8);
 
-const hash = new URLSearchParams(location.hash.slice(1));
-const einladung = { code: saubererCode(hash.get('raum')), platz: hash.get('platz') === '2' ? 2 : 1, rolle: hash.get('rolle') === 'kamera' ? 'kamera' : 'tisch' };
-const link = (code, platz, rolle) => `${location.href.split('#')[0]}#raum=${code}&platz=${platz}${rolle ? '&rolle=' + rolle : ''}`;
+// Kameracode = Spielcode + Platz, damit er sich nicht mit dem Spielcode verwechseln lässt.
+const leseKameracode = s => { const m = /^([A-Z2-9]{8})([12])$/.exec((s || '').toUpperCase().replace(/[^A-Z1-9]/g, '')); return m && { code: m[1], platz: +m[2] }; };
+// Der Code steht vor dem #, weil der Teil dahinter bei vorgeschalteten Anmeldeseiten verloren geht. Alte Links mit # gelten weiter.
+const einladung = (() => {
+  const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)), k = leseKameracode(q.get('kamera')), t = leseKameracode(q.get('spiel'));
+  if (k) return { ...k, rolle: 'kamera' }; if (t) return { ...t, rolle: 'tisch' };
+  return { code: saubererCode(h.get('raum')), platz: h.get('platz') === '2' ? 2 : 1, rolle: h.get('rolle') === 'kamera' ? 'kamera' : 'tisch' };
+})();
+const link = (code, platz, rolle) => `${location.origin}${location.pathname}?${rolle || 'spiel'}=${code}${platz}`;
 
 let wach; const bleibWach = async () => { try { wach = await navigator.wakeLock?.request('screen'); } catch { } };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('start').checkVisibility?.()) bleibWach(); });
@@ -25,29 +31,43 @@ async function holeKamera(video) {
 }
 
 /* ---------- Handy als Kamera ---------- */
-function kameraSeite() {
+function kameraSeite(ziel) {
   $('start').hidden = true; $('kamera').hidden = false; document.title = 'Papiertisch Kamera';
-  let netz, strom; const tische = {}; let lage = '';
+  $('kamfalsch').onclick = () => location.assign(location.pathname);
+  if (!ziel) { // ohne Link: Code vom Spieltisch eintippen
+    $('kamtext').textContent = 'Am Gerät, an dem du spielst, steht unter „Kamera verbinden“ ein Kameracode.';
+    $('kamform').hidden = false; $('kamstart').hidden = true; $('kamcode').focus();
+    $('kamform').onsubmit = e => {
+      e.preventDefault(); const k = leseKameracode($('kamcode').value);
+      if (k) location.assign(link(k.code, k.platz, 'kamera')); else $('kamstatus').textContent = 'Der Kameracode hat 9 Zeichen und endet mit 1 oder 2. Der kürzere Spielcode ist für Mitspieler.';
+    };
+    return;
+  }
+  let strom, name = '', lage = 'Verbinde mit deinem Spieltisch …', fehler = ''; const tische = {};
   const status = () => {
-    const w = [1, 2].filter(p => tische[p]).map(p => p === einladung.platz ? 'deinem Tisch' : 'deinem Gegenüber');
-    $('kamstatus').textContent = lage || (w.length ? `Das Bild läuft zu ${w.join(' und ')}.` : 'Kamera läuft. Warte auf die Spieltische …');
+    const mein = tische[ziel.platz], gegen = tische[3 - ziel.platz];
+    $('kamtitel').textContent = name ? `Kamera von ${name}` : 'Dieses Handy ist die Kamera';
+    $('kamtext').textContent = strom ? 'Lass diese Seite offen und häng das Handy über deinen Tisch. Weiter geht es am anderen Gerät.' : 'Es filmt nur deinen Tisch. Gespielt wird am anderen Gerät.';
+    $('kamstatus').textContent = fehler || lage || (!mein ? 'Dein Spieltisch ist nicht erreichbar. Lass die Seite dort offen.' : !strom ? '✓ Mit deinem Spieltisch verbunden. Tippe jetzt auf „Kamera starten“.' : `✓ Das Bild läuft zu deinem Tisch${gegen ? ' und zu deinem Mitspieler' : ''}.`);
   };
+  const netz = new Netz({ code: ziel.code, platz: ziel.platz, rolle: 'kamera', on: {
+    status: (s, f) => { lage = s === 'bereit' ? '' : s === 'belegt' ? 'An diesem Tisch ist schon eine andere Kamera verbunden. Schließ sie dort, ein neuer Versuch läuft …' : `Keine Verbindung (${f}). Neuer Versuch läuft …`; status(); },
+    link: (w, an) => { tische[w.platz] = an; status(); },
+    daten: (w, d) => { if (w.rolle === 'tisch' && w.platz === ziel.platz && d.t === 'hallo') { name = gekuerzt(d.name, 24); status(); } }, stream() { } } });
   async function starte(video) {
     strom?.getTracks().forEach(t => t.stop());
-    try { strom = await holeKamera(video); } catch (e) { lage = kameraFehler(e); return status(); }
-    $('kamvideo').srcObject = strom; bleibWach(); $('kamstart').hidden = true;
+    try { strom = await holeKamera(video); fehler = ''; } catch (e) { strom = null; fehler = kameraFehler(e); $('kamstart').hidden = false; return status(); }
+    $('kamvideo').srcObject = strom; $('kamvideo').hidden = false; bleibWach(); $('kamstart').hidden = true; $('kamera').classList.add('laeuft');
+    netz.sende('matte', strom); status();
     const spur = strom.getVideoTracks()[0], geraete = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
     $('kamwahl').hidden = geraete.length < 2;
     $('kamwahl').replaceChildren(...geraete.map((d, i) => el('option', { value: d.deviceId, textContent: d.label || `Kamera ${i + 1}`, selected: d.deviceId === spur.getSettings().deviceId })));
     $('licht').hidden = !spur.getCapabilities?.().torch;
-    netz ||= new Netz({ code: einladung.code, platz: einladung.platz, rolle: 'kamera', on: {
-      status: (s, f) => { lage = s === 'bereit' ? '' : s === 'belegt' ? 'Eine andere Kamera ist an diesem Platz schon verbunden. Neuer Versuch läuft …' : `Keine Verbindung (${f}). Neuer Versuch läuft …`; status(); },
-      link: (w, an) => { tische[w.platz] = an; status(); }, daten() { }, stream() { } } });
-    netz.sende('matte', strom); lage = ''; status();
   }
   $('kamstart').onclick = () => starte({ facingMode: { ideal: 'environment' } });
   $('kamwahl').onchange = e => starte({ deviceId: { exact: e.target.value } });
   let an = false; $('licht').onclick = () => strom.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: an = !an }] }).catch(() => { });
+  status();
 }
 
 /* ---------- Spieltisch ---------- */
@@ -75,7 +95,7 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
   const ich = alt || { name, leben, gift: 0, kommandeur: 0, ecken: lies('ecken', GANZES_BILD), matte: lies('matte', false), mass: lies('mass', TISCH), gemessen: lies('gemessen', false), dreh: lies('dreh', 0), hoch: lies('hoch', null), zonen: lies('zonen', kopie(VORLAGEN.commander)) };
   ich.name = name || ich.name;
   let du = null, zug = alt?.zug || { platz: 1, nr: 1 }, netz = null, probetische = [];
-  if (solo) { du = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'ton', 'gegnerteil']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
+  if (solo) { du = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'ton', 'einladen']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
   const video = {}; for (const w of ['gegner', 'eigen']) video[w] = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
   const S = { sicht: 'gegner', art: 'zonen', erstesMal: true, geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null };
 
@@ -319,7 +339,7 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
     const i = $('karteninfo'); if (!i) return;
     i.textContent = video.eigen.readyState < 2 ? 'Erst die Kamera verbinden.' : !er.bereit ? 'Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !ich.matte && !ich.gemessen ? 'Leg jetzt eine einzelne Karte gerade aufs leere Feld.' : !er.vorlagen.length ? (EINGEBETTET ? 'Leg Karten hin, tippe sie an und benenne sie. Danach werden sie erkannt.' : 'Lade deine Deckliste, damit Karten erkannt werden.') : `${er.spuren.filter(s => s.name).length} von ${er.spuren.length} Karten erkannt. Falsch oder offen? Karte antippen.`;
   }
-  function leerMerken() { if (video.eigen.readyState < 2) return; er.merkeLeer(video.eigen, ich.ecken, ich.mass); planStand = ''; karteninfo(); }
+  function leerMerken() { if (video.eigen.readyState < 2) return; er.merkeLeer(video.eigen, ich.ecken, ich.mass); planStand = ''; karteninfo(); anleitung(); }
   // Ausgeblendete Zonen verlassen das Gerät nicht als Kartendaten.
   const packe = (e, p) => {
     const m = p.mass, zu = (x, y) => p.zonen.some(z => z.aus && x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h), r3 = n => Math.round(n * 1000) / 1000;
@@ -337,6 +357,7 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
       else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { const d = packe(er, ich), s = JSON.stringify(d); funde = JSON.stringify(er.spuren.map(q => [q.id, q.name, Math.round(q.x), Math.round(q.y), Math.round(q.w * 5)])); if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm({ karten: d.k, rest: d.r }); } }
       karteninfo();
     }
+    anleitung();
     if (probe && du && video.gegner.readyState >= 2 && erGegner.bereit && erGegner.suche(video.gegner, du.ecken, du.mass)) { const d = packe(erGegner, du); nimm({ karten: d.k, rest: d.r }); }
   }, 1300);
   const ausschnitt = new Bild($('kartenausschnitt'));
@@ -398,18 +419,47 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
   }
   $('suche').onsubmit = async e => { e.preventDefault(); const n = await zeigeKarte($('kartenname').value); if (n) netz?.daten({ t: 'karte', name: n }); };
 
+  /* Schritt für Schritt durch die Einrichtung */
+  const lage = { peer: 'verbinde', fehler: '', tisch: false, kam: false, handy: false };
+  const erledigt = lies('erledigt', {}); let hilfeAn = !probe, hilfeStand = '';
+  const zeige = eigen => { clearTimeout(zurueck); S.sicht = 'eigen'; S.eigen = eigen; reiter(); };
+  const haken = k => () => { erledigt[k] = true; merke('erledigt', erledigt); anleitung(true); };
+  const SCHRITTE = [
+    { name: 'Kamera verbinden', fertig: () => lage.kam, text: () => lage.handy ? 'Dein Handy ist verbunden. Tippe dort auf „Kamera starten“.' : 'Dein Handy filmt den Tisch, hier siehst du das Bild.', tun: ['Kamera verbinden', () => $('dialog').showModal()] },
+    { name: 'Feld ausrichten', ort: 'ecken', fertig: () => erledigt.feld, text: () => 'Dreh das Bild richtig herum und zieh den gelben Rahmen auf dein Spielfeld.', tun: ['Feld passt, weiter', haken('feld')] },
+    { name: 'Zonen festlegen', ort: 'zonen', fertig: () => erledigt.zonen, text: () => 'Zieh die Zonen dorthin, wo du Länder, Kreaturen und Friedhof hinlegst.', tun: ['Zonen passen, weiter', haken('zonen')] },
+    { name: 'Leeres Feld merken', ort: 'karten', fertig: () => er.bereit, text: () => 'Räum den Tisch leer, auch Hände und Würfel. Daran erkennt die App später neue Karten.', tun: ['Tisch ist leer, merken', leerMerken] },
+    { name: 'Kartengröße messen', ort: 'karten', fertig: () => ich.matte || ich.gemessen, text: () => 'Leg eine einzelne Karte gerade und hochkant hin und nimm die Hand weg. Das Messen läuft von selbst.' },
+    ...(EINGEBETTET ? [] : [{ name: 'Deckliste laden', ort: 'karten', fertig: () => er.vorlagen.some(v => !v.gelernt) || erledigt.deck, text: () => 'Mit deiner Deckliste erkennt die App deine Karten und zeigt sie als scharfe Bilder.', tun: ['Deckliste eingeben', () => $('deckdialog').showModal()], ohne: haken('deck') }]),
+    ...(solo || platz === 2 ? [] : [{ name: 'Mitspieler einladen', fertig: () => lage.tisch, text: () => 'Dein Tisch ist bereit. Schick deinem Mitspieler den Link.', tun: ['Mitspieler einladen', () => $('einladedialog').showModal()] }])];
+  function anleitung(springe) {
+    const nr = SCHRITTE.findIndex(s => !s.fertig()), s = SCHRITTE[nr], A = $('anleitung'), stand = JSON.stringify([hilfeAn, nr, s?.text()]);
+    if (springe && s?.ort) zeige(s.ort);
+    if (stand === hilfeStand) return; hilfeStand = stand; A.hidden = !hilfeAn; $('hilfe').setAttribute('aria-pressed', hilfeAn); planStand = '';
+    const zu = knopf('Ausblenden', null, () => { hilfeAn = false; anleitung(); }); zu.className = 'still';
+    if (!s) return A.replaceChildren(el('div', {}, el('b', { textContent: 'Alles bereit' }), el('span', { textContent: `Leg deine Karten hin. Unter „${solo ? 'Gegnersicht' : 'Gegner'}“ siehst du ${solo ? 'dein Feld so, wie dein Mitspieler es sehen würde' : 'das Feld deines Mitspielers'}.` })), zu);
+    const k = [];
+    if (s.tun) k.push(Object.assign(knopf(s.tun[0], null, () => { if (s.ort && (S.sicht !== 'eigen' || S.eigen !== s.ort)) zeige(s.ort); s.tun[1](); }), { className: 'haupt' })); // erst zeigen, dann ausführen
+    else k.push(knopf('Zeigen', null, () => zeige(s.ort)));
+    if (s.ohne) k.push(knopf('Überspringen', null, s.ohne));
+    A.replaceChildren(el('div', {}, el('b', { textContent: `Schritt ${nr + 1} von ${SCHRITTE.length}: ${s.name}` }), el('span', { textContent: s.text() })), ...k, zu);
+  }
+  $('hilfe').onclick = () => { hilfeAn = !hilfeAn; anleitung(hilfeAn); };
+
   /* Geräte verbinden */
-  const lage = { peer: 'verbinde', fehler: '', tisch: false, kam: false };
   const status = () => {
     $('netzstatus').textContent = probe ? 'Probetisch mit simulierter Kamera und erfundenen Karten' : solo ? `Allein testen · Kamera ${lage.kam ? 'läuft' : 'fehlt'}` : lage.fehler || (lage.peer !== 'bereit' ? 'Verbinde …' : `Gegner ${lage.tisch ? 'verbunden' : 'fehlt'} · Deine Kamera ${lage.kam ? 'läuft' : 'fehlt'}`);
-    $('dialoginfo').textContent = probe ? '' : [lage.fehler, lage.kam && 'Deine Kamera ist verbunden.', lage.tisch && `${du?.name || 'Dein Gegenüber'} ist verbunden.`].filter(Boolean).join(' ');
+    if (probe) return;
+    $('dialoginfo').textContent = lage.kam ? '✓ Das Kamerabild kommt an.' : lage.fehler || (lage.handy ? '✓ Handy verbunden. Tippe dort jetzt auf „Kamera starten“.' : EINGEBETTET ? 'In der Vorschau geht nur die Kamera dieses Geräts.' : 'Warte auf dein Handy …');
+    $('zu').textContent = lage.kam ? 'Weiter' : 'Später verbinden'; $('zu').className = lage.kam ? 'haupt' : ''; $('koppeln').textContent = lage.kam ? 'Kamera ✓' : 'Kamera verbinden';
+    $('einladinfo').textContent = lage.tisch ? `✓ ${du?.name || 'Dein Mitspieler'} ist verbunden.` : ''; anleitung();
   };
   async function eigeneKamera(s) { setzeEigen(s); lage.kam = true; netz?.sende('matte', s, w => w.rolle === 'tisch'); status(); }
   if (solo && EINGEBETTET) $('dialog').showModal();
   else if (!probe) {
     netz = new Netz({ code, platz, rolle: 'tisch', on: {
       status: (s, f) => { lage.peer = s; lage.fehler = s === 'bereit' ? '' : s === 'belegt' ? 'Dieser Platz ist schon besetzt. Neuer Versuch läuft …' : `Keine Verbindung (${f}). Neuer Versuch läuft …`; status(); },
-      link: (w, an) => { if (w.rolle === 'tisch') { lage.tisch = an; if (an) { netz.daten({ t: 'stand', s: ich, zug }); letzteKarten = ''; } notiz(an ? 'Gegner verbunden' : 'Verbindung zum Gegner unterbrochen'); } else if (w.platz === platz) lage.kam = an; status(); },
+      link: (w, an) => { if (w.rolle === 'tisch') { lage.tisch = an; if (an) { netz.daten({ t: 'stand', s: ich, zug }); letzteKarten = ''; } notiz(an ? 'Gegner verbunden' : 'Verbindung zum Gegner unterbrochen'); } else if (w.platz === platz) { lage.handy = an; if (an) netz.an(platz, 'kamera', { t: 'hallo', name: ich.name }); else lage.kam = false; } status(); },
       stream: (w, art, s) => { if (art === 'ton') { $('stimme').srcObject = s; $('stimme').play().catch(() => { }); } else if (w.platz === platz) { setzeEigen(s); lage.kam = true; status(); } else if (!solo) setze(video.gegner, s); },
       daten: (w, d) => {
         if (w.rolle !== 'tisch' || solo) return;
@@ -420,7 +470,7 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
         if (d.t === 'karte' && typeof d.name === 'string') { notiz(`${du?.name || 'Gegner'} zeigt eine Karte`); zeigeKarte(d.name); }
       } } });
     const q = qrcode(0, 'M'); q.addData(link(code, platz, 'kamera')); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-    $('grosscode').textContent = code; $('dialog').showModal();
+    $('grosscode').textContent = code; $('kameracode').textContent = `${code.slice(0, 4)} ${code.slice(4)} ${platz}`; $('dialog').showModal();
   } else {
     probetische = [new Probetisch(0), new Probetisch(1)];
     setze(video.eigen, await probetische[0].start()); setze(video.gegner, await probetische[1].start());
@@ -429,12 +479,14 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
     ich.ecken = [[0.12, 0.1], [0.9, 0.12], [0.96, 0.93], [0.05, 0.9]];
     const warte = async v => { while (v.readyState < 2) await new Promise(r => setTimeout(r, 50)); };
     await warte(video.eigen); await warte(video.gegner); er.merkeLeer(video.eigen, ich.ecken, ich.mass); erGegner.merkeLeer(video.gegner, du.ecken, du.mass); probetische.forEach(p => p.male());
-    $('einladen').textContent = 'Beenden'; $('ton').hidden = true;
+    $('einladen').textContent = 'Beenden'; $('ton').hidden = $('koppeln').hidden = $('hilfe').hidden = true;
   }
-  $('einladen').onclick = () => { if (!probe) return $('dialog').showModal(); probetische.forEach(p => p.stopp()); location.reload(); };
-  $('zu').onclick = () => $('dialog').close();
+  $('einladen').onclick = () => { if (!probe) return $('einladedialog').showModal(); probetische.forEach(p => p.stopp()); location.reload(); };
+  $('koppeln').onclick = () => $('dialog').showModal(); $('einladzu').onclick = () => $('einladedialog').close();
+  if (platz === 2) $('einladen').hidden = true;
+  $('zu').onclick = () => { $('dialog').close(); if (lage.kam) anleitung(true); };
   $('kopieren').onclick = async () => { const u = link(code, 3 - platz); try { await navigator.clipboard.writeText(u); $('kopieren').textContent = 'Link kopiert'; } catch { $('einladtext').textContent = u; } };
-  $('webcam').onclick = async () => { try { await eigeneKamera(await holeKamera({ facingMode: { ideal: 'environment' } })); $('dialog').close(); } catch (e) { $('dialoginfo').textContent = kameraFehler(e); } };
+  $('webcam').onclick = async () => { try { await eigeneKamera(await holeKamera({ facingMode: { ideal: 'environment' } })); $('dialog').close(); anleitung(true); } catch (e) { $('dialoginfo').textContent = kameraFehler(e); } };
   let ton = null; $('ton').onclick = async () => {
     if (ton) { ton.getTracks().forEach(t => t.stop()); ton = null; netz.stoppe('ton'); }
     else try { ton = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); netz.sende('ton', ton, w => w.rolle === 'tisch'); } catch { return notiz('Mikrofon ist nicht freigegeben'); }
@@ -449,14 +501,16 @@ const los = o => { const name = $('name').value.trim(); speichere('name', name);
 const betrete = (code, platz) => { history.replaceState(null, '', link(code, platz)); return los({ code, platz }); };
 $('solo').onclick = () => { const code = gespeichert('solocode', null) || neuerCode(); speichere('solocode', code); return los({ solo: true, platz: 1, code }); }; // gleicher Code nach dem Neuladen, damit das Handy verbunden bleibt
 $('probe').onclick = () => los({ probe: true, platz: 1, code: 'PROBE' });
-if (einladung.code.length === 8 && einladung.rolle === 'kamera') kameraSeite();
+$('alskamera').onclick = () => kameraSeite();
+if (einladung.code.length === 8 && einladung.rolle === 'kamera') kameraSeite(einladung);
 else if (einladung.code.length === 8) {
-  $('neu').textContent = 'Mitspielen'; $('codeteil').hidden = true;
+  $('neu').textContent = 'Mitspielen'; for (const id of ['codeteil', 'solo', 'probe', 'alskamera']) $(id).hidden = true;
+  $('starttitel').textContent = einladung.platz === 2 ? 'Du bist zum Spiel eingeladen' : 'Zurück an deinen Tisch';
   $('startform').onsubmit = e => { e.preventDefault(); betrete(einladung.code, einladung.platz); };
 } else {
   $('startform').onsubmit = e => { e.preventDefault(); betrete(neuerCode(), 1); };
-  $('beitreten').onclick = () => { const c = saubererCode($('code').value); if (c.length === 8) betrete(c, 2); else $('startinfo').textContent = 'Der Spielcode hat 8 Zeichen.'; };
+  $('beitreten').onclick = () => { const k = leseKameracode($('code').value), c = saubererCode($('code').value); if (k) location.assign(link(k.code, k.platz, 'kamera')); else if (c.length === 8) betrete(c, 2); else $('startinfo').textContent = 'Der Spielcode hat 8 Zeichen.'; };
 }
 if (!window.isSecureContext) $('startinfo').textContent = 'Diese Adresse ist nicht verschlüsselt (https). Die Kamera funktioniert so nicht.';
-if (EINGEBETTET) { $('neu').disabled = $('beitreten').disabled = true; $('startinfo').textContent = 'In dieser Vorschau kannst du allein testen. Das Spiel zu zweit braucht die App unter einer eigenen Adresse.'; }
+if (EINGEBETTET) { $('neu').disabled = $('beitreten').disabled = true; $('alskamera').hidden = true; $('startinfo').textContent = 'In dieser Vorschau kannst du allein testen. Das Spiel zu zweit braucht die App unter einer eigenen Adresse.'; }
 }

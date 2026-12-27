@@ -70,5 +70,6 @@ class Netz {
     }, 1500);
   }
   daten(d) { for (const id in this.links) if (this.wer(id).rolle === 'tisch' && this.links[id].open) this.links[id].send(d); }
+  an(platz, rolle, d) { const c = this.links[this.name(platz, rolle)]; if (c?.open) c.send(d); }
   schliesse() { this.zu = true; clearInterval(this.takt); clearTimeout(this.neu); this.peer?.destroy(); }
 }
