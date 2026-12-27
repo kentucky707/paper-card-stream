@@ -22,12 +22,12 @@ let wach; const bleibWach = async () => { try { wach = await navigator.wakeLock?
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('start').checkVisibility?.()) bleibWach(); });
 
 const EINGEBETTET = window.self !== window.top; // Vorschau: keine Verbindung zu anderen Geräten, kein Scryfall
-const KAMERA = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 24, max: 30 } };
+const KAMERA = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 15, max: 30 } };
 const kameraFehler = e => EINGEBETTET && e.name === 'NotAllowedError' ? 'Die Kamera ist hier gesperrt. Öffne diese Seite im Browser statt in der Claude-App und erlaube den Kamerazugriff.' : ({ NotAllowedError: 'Der Kamerazugriff ist nicht erlaubt. Bitte im Browser für diese Seite freigeben.', NotFoundError: 'Keine Kamera gefunden.', NotReadableError: 'Die Kamera wird gerade von einer anderen App benutzt.' }[e.name] || 'Die Kamera ist hier nicht verfügbar. Kamerazugriff braucht eine https-Adresse.');
 async function holeKamera(video) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('keine Kamera');
   const s = await navigator.mediaDevices.getUserMedia({ video: { ...KAMERA, ...video }, audio: false });
-  s.getVideoTracks()[0].contentHint = 'detail'; return s;
+  return s;
 }
 
 /* ---------- Handy als Kamera ---------- */
@@ -54,7 +54,7 @@ function kameraSeite(ziel) {
   const netz = new Netz({ code: ziel.code, platz: ziel.platz, rolle: 'kamera', on: {
     status: (s, f) => { lage = s === 'bereit' ? '' : s === 'belegt' ? 'An diesem Tisch ist schon eine andere Kamera verbunden. Schließ sie dort, ein neuer Versuch läuft …' : `Keine Verbindung (${f}). Neuer Versuch läuft …`; status(); },
     link: (w, an) => { tische[w.platz] = an; status(); },
-    daten: (w, d) => { if (w.rolle === 'tisch' && w.platz === ziel.platz && d.t === 'hallo') { name = gekuerzt(d.name, 24); status(); } }, stream() { } } });
+    daten: (w, d) => { if (w.rolle === 'tisch' && d.t === 'frisch') return netz.frisch(netz.name(w.platz)); if (w.rolle === 'tisch' && w.platz === ziel.platz && d.t === 'hallo') { name = gekuerzt(d.name, 24); status(); } }, stream() { } } });
   async function starte(video) {
     strom?.getTracks().forEach(t => t.stop());
     try { strom = await holeKamera(video); fehler = ''; } catch (e) { strom = null; fehler = kameraFehler(e); $('kamstart').hidden = false; return status(); }
@@ -108,7 +108,12 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
   const sichern = () => { merke(zk('zonen'), ich.zonen); merke('ecken', ich.ecken); for (const k of ['matte', 'mass', 'gemessen', 'dreh', 'hoch']) merke(k, ich[k]); if (!probe) merke(`spiel-${code}-${platz}`, { ...ich, zug }); };
   const melde = () => { netz?.daten({ t: 'stand', s: ich, zug }); sichern(); };
   const notiz = t => { $('verlauf').prepend(el('li', { textContent: t })); while ($('verlauf').children.length > 12) $('verlauf').lastChild.remove(); };
-  const setze = (v, s) => { v.srcObject = s; v.play().catch(() => { }); };
+  // Zählt neue Kamerabilder und merkt sich, wie alt das zuletzt gezeigte ist
+  const setze = (v, s) => {
+    v.srcObject = s; v.play().catch(() => { }); v.lauf = (v.lauf || 0) + 1; v.nr = 0; v.alter = null; const lauf = v.lauf;
+    const neu = (jetzt, m) => { if (v.lauf !== lauf) return; v.nr++; v.zuletzt = performance.now(); if (m.captureTime) v.alter = Math.max(0, jetzt - m.captureTime); v.requestVideoFrameCallback(neu); };
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(neu);
+  };
   const fotos = new Map(); // Ausschnitte noch nicht erkannter Karten des Gegenübers
   const setzeEigen = s => { setze(video.eigen, s); if (solo) setze(video.gegner, s); };
 
@@ -247,10 +252,15 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
       e.addEventListener('pointermove', m); e.addEventListener('pointerup', u, { once: true }); e.addEventListener('pointercancel', u, { once: true });
     });
   }
+  let gemalt = '';
   function rahmenbild() {
     requestAnimationFrame(rahmenbild); plane();
     const v = video[S.sicht], p = besitzer(), dpr = Math.min(2, devicePixelRatio || 1), fein = { hell: S.hell, scharf: S.scharf ? 0.7 : 0 };
+    // Nur zeichnen, wenn es ein neues Bild oder eine neue Einstellung gibt. Sonst bleibt die Grafikkarte ohne Nutzen ausgelastet.
+    const digital = S.sicht === 'gegner' && S.art === 'digital', stand = JSON.stringify([planStand, digital && !S.lupe ? 0 : v.requestVideoFrameCallback ? [v.lauf, v.nr] : performance.now(), S.lupe && [S.lupe, video[S.lupe.sicht].nr], fein, S.dreh, p?.ecken, v.readyState > 1]);
+    if (stand === gemalt) return; gemalt = stand;
     if (!teile.length || v.readyState < 2) { if (!teile.length) bild.zeichne(null); }
+    else if (digital) bild.zeichne(null);
     else bild.zeichne(v, roh() ? eckenZuH(gedreht(GANZES_BILD, ich.dreh)) : eckenZuH(p.ecken), (S.sicht === 'gegner' && S.art === 'digital' ? [] : teile).map(t => ({ r: t.r, d: t.d.map(n => n * dpr) })), { ...fein, hell: S.sicht === 'gegner' ? S.hell : 1, dreh: S.dreh && S.sicht === 'gegner' });
     if (S.lupe) {
       const lv = video[S.lupe.sicht], lp = S.lupe.sicht === 'gegner' ? du : ich;
@@ -352,8 +362,9 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
     planStand = ''; melde(); werkzeug();
   }
   const detektor = new AR.Detector({ dictionaryName: 'ARUCO_MIP_36h12', maxHammingDistance: 4 }), suchbild = document.createElement('canvas'), sc = suchbild.getContext('2d', { willReadFrequently: true });
+  let suchNr = 0;
   setInterval(() => {
-    const v = video.eigen; if (!S.auto || ziehen || v.readyState < 2) return;
+    const v = video.eigen; if (!S.auto || ziehen || v.readyState < 2 || !ich.matte && ich.gemessen && suchNr++ % 8) return; // ohne Matte nur ab und zu nach Markern sehen
     suchbild.width = Math.min(1440, v.videoWidth); suchbild.height = Math.round(suchbild.width * v.videoHeight / v.videoWidth);
     sc.drawImage(v, 0, 0, suchbild.width, suchbild.height);
     let m = []; try { m = detektor.detect(sc.getImageData(0, 0, suchbild.width, suchbild.height)); } catch { }
@@ -404,7 +415,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
     if (probe && du && video.gegner.readyState >= 2 && erGegner.bereit && erGegner.suche(video.gegner, du.ecken, du.mass)) { const d = packe(erGegner, du); schickeFotos(erGegner, d, nimmFoto); nimm({ karten: d.k, rest: d.r }); }
   }
   // Nächster Durchgang erst nach einer Pause: schnelle Rechner folgen einer getappten Karte sofort, langsame bleiben bedienbar.
-  setTimeout(function weiter() { const t = performance.now(); try { pruefen(); } finally { setTimeout(weiter, Math.min(1500, Math.max(300, (performance.now() - t) * 1.5))); } }, 500);
+  setTimeout(function weiter() { const t = performance.now(); try { pruefen(); } finally { rechenzeit = performance.now() - t; setTimeout(weiter, Math.min(1500, Math.max(300, (performance.now() - t) * 1.5))); } }, 500);
   const ausschnitt = new Bild($('kartenausschnitt'));
   const deckDa = () => er.vorlagen.some(v => !v.gelernt);
   // Ohne Deckliste zuerst die Liste anbieten, damit niemand sein Deck Karte für Karte zuordnet.
@@ -509,8 +520,16 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
   $('hilfe').onclick = () => { hilfeAn = !hilfeAn; anleitung(hilfeAn); };
 
   /* Geräte verbinden */
+  // Verzögerung laufend messen. Kommt das Bild zu spät oder steht es, baut das Handy die Übertragung neu auf.
+  let messung = '', spaet = 0, rechenzeit = 0; const sekunden = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
+  if (!probe && !EINGEBETTET) setInterval(async () => {
+    const v = video.eigen, w = lage.kam && lage.handy ? await netz?.messwerte(platz).catch(() => null) : null; if (!w) { if (messung) { messung = ''; status(); } spaet = 0; return; }
+    const steht = v.zuletzt && !document.hidden ? performance.now() - v.zuletzt : 0, alter = Math.max(v.alter ?? (w.puffer + w.rtt / 2) * 1000, steht > 2000 ? steht : 0);
+    spaet = alter > 1500 ? spaet + 1 : 0; if (spaet >= 4) { spaet = 0; netz.an(platz, 'kamera', { t: 'frisch' }); }
+    messung = `Bild ${sekunden(alter)} alt, ${Math.round(w.fps)} pro Sekunde · Erkennung ${sekunden(rechenzeit)} · ${w.weg === 'Umweg' ? 'Umweg über Server' : 'direkt verbunden'}`; status();
+  }, 1000);
   const status = () => {
-    $('netzstatus').textContent = probe ? 'Probetisch mit simulierter Kamera und erfundenen Karten' : solo ? `Allein testen · Kamera ${lage.kam ? 'läuft' : 'fehlt'}` : lage.fehler || (lage.peer !== 'bereit' ? 'Verbinde …' : `Gegner ${lage.tisch ? 'verbunden' : 'fehlt'} · Deine Kamera ${lage.kam ? 'läuft' : 'fehlt'}`);
+    $('netzstatus').textContent = (probe ? 'Probetisch mit simulierter Kamera und erfundenen Karten' : solo ? `Allein testen · Kamera ${lage.kam ? 'läuft' : 'fehlt'}` : lage.fehler || (lage.peer !== 'bereit' ? 'Verbinde …' : `Gegner ${lage.tisch ? 'verbunden' : 'fehlt'} · Deine Kamera ${lage.kam ? 'läuft' : 'fehlt'}`)) + (messung ? ` · ${messung}` : '');
     if (probe) return;
     $('dialoginfo').textContent = lage.kam ? '✓ Das Kamerabild kommt an.' : lage.fehler || (lage.handy ? '✓ Handy verbunden. Tippe dort jetzt auf „Kamera starten“.' : EINGEBETTET ? 'In der Vorschau geht nur die Kamera dieses Geräts.' : 'Warte auf dein Handy …');
     $('zu').textContent = lage.kam ? 'Weiter' : 'Später verbinden'; $('zu').className = lage.kam ? 'haupt' : ''; $('koppeln').textContent = lage.kam ? 'Kamera ✓' : 'Kamera verbinden';
