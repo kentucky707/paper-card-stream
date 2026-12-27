@@ -423,7 +423,7 @@ class Erkenner {
       else weg.push(s);
     }
     for (const s of bleibt) if (s.umriss) this.raeume(offen, s.umriss, 4);
-    if (this.runde % 4 === 1) this.nachmessen(bleibt, m, bewegt);
+    if (this.runde % 4 === 1) this.nachmessen(bleibt, m, bewegt, offen);
     // Verschwundene Karten, die unverändert wieder zum Vorschein kommen
     for (const s of this.fort.slice()) {
       if (bewegt(s.q) || bleibt.concat(weg).some(a => a.id === s.id || Math.hypot(a.x - s.x, a.y - s.y) < 8)) continue; const l = this.liegt(s, offen);
@@ -465,13 +465,14 @@ class Erkenner {
     return this.verfolge(bleibt, weg, neu, rest, m);
   }
   // Wurde eine Karte halb verdeckt gefunden, sitzt ihr Umriss nur ungefähr. Liegt sie später frei, gilt der echte Umriss.
-  nachmessen(karten, m, bewegt) {
-    const mm = 2 / this.f, frei = karten.filter(s => s.frei && !s.umriss && !bewegt(s.q)); if (!frei.length) return;
+  nachmessen(karten, m, bewegt, offen) {
+    const mm = 2 / this.f, frei = karten.filter(s => (s.frei || s.name) && !s.umriss && !s.verdeckt && !bewegt(s.q)); if (!frei.length) return;
     for (const fl of this.flecken(m).liste) {
       const x = (fl.x0 + fl.x1) / 2 * mm, y = (fl.y0 + fl.y1) / 2 * mm, da = frei.filter(s => Math.hypot(s.x - x, s.y - y) < 25); if (da.length !== 1 || fl.n * mm * mm < 2500) continue;
       const s = da[0], form = this.kartenform(fl); if (!form) continue;
-      const q = Math.cos(winkelVon(form.q) - s.w) < 0 ? kopfueber(form.q) : form.q; if (Math.abs(Math.sin(winkelVon(q) - s.w)) > 0.35 || Math.max(...q.map((p, i) => abstandVon(p, s.q[i]))) < 5) continue;
-      this.setze(s, q); this.aussehen(s, m);
+      const q = Math.cos(winkelVon(form.q) - s.w) < 0 ? kopfueber(form.q) : form.q; if (Math.abs(Math.sin(winkelVon(q) - s.w)) > 0.35 || s.frei && Math.max(...q.map((p, i) => abstandVon(p, s.q[i]))) < 5) continue;
+      if (!s.frei) { const t = this.vorlagen.length && this.bestimmeFrei(q); if (!t || !this.sicher(t) || t.v.name !== s.name) continue; s.frei = true; } // sieht jetzt anders aus als im verdeckten Zustand gemerkt
+      this.setze(s, q); this.aussehen(s, m); this.raeume(offen, s.q, 3);
     }
   }
   // Zwei Karten können nicht fast denselben Platz einnehmen. Nach einem Arm im Bild wird dieselbe Karte manchmal ein Stück versetzt
