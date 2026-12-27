@@ -20,3 +20,4 @@
 .zeiger{position:absolute;z-index:3;border:4px solid var(--warn);border-radius:9px;box-shadow:0 0 0 2px #0009,0 0 16px 3px #ffcf5c99;pointer-events:none;animation:zeiger .35s ease-out}.zeiger.kreis{border-radius:50%}@keyframes zeiger{from{transform:scale(1.5);opacity:0}}
 @media(prefers-reduced-motion:reduce){.zeiger{animation:none}}
 .fund .auflage b{position:static;transform:none;background:none;max-width:none;width:auto;font-size:inherit;line-height:1;padding:0 2px}
+#rahmen .marke svg{position:static;width:calc(var(--marke,24px) - 5px);height:calc(var(--marke,24px) - 5px)}

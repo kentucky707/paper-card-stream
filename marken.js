@@ -114,7 +114,8 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
     const mitte = [Math.min(b - u, Math.max(u, b / 2)), Math.min(h - v, Math.max(v, h / 2))];
     for (const z of [...felder.filter(z => wunsch.test(z.name)), ...felder.filter(z => !wunsch.test(z.name))]) {
       const y0 = z.y * h + v, y1 = Math.max(y0, (z.y + z.h) * h - v);
-      for (let y = y0; y <= y1 + 0.1; y += 10) for (let x = z.x * b + u + 2; x <= (z.x + z.w) * b - u; x += 6) if (y + v <= h + 1 && H.every(k => Math.abs(k.x - x) >= k.f[0] + u + 3 || Math.abs(k.y - y) >= k.f[1] + v - 6)) return [x / b, y / h, true];
+      const m = (y0 + y1) / 2, zeilen = [m]; for (let d = 10; d <= (y1 - y0) / 2; d += 10) zeilen.push(m - d, m + d); // Mitte der Zone zuerst
+      for (const y of zeilen) for (let x = z.x * b + u + 2; x <= (z.x + z.w) * b - u; x += 6) if (y + v <= h + 1 && H.every(k => Math.abs(k.x - x) >= k.f[0] + u + 3 || Math.abs(k.y - y) >= k.f[1] + v - 6)) return [x / b, y / h, true];
     }
     return [(mitte[0] + (nr % 5) * -9) / b, (mitte[1] + (nr % 5) * -7) / h, false];
   }
