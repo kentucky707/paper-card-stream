@@ -1,0 +1,7 @@
+/* Regeln zum Nachschlagen: liegt über der rechten Leiste, das Spielfeld bleibt sichtbar und bedienbar. */
+#tisch{position:relative}
+#nachschlag{position:absolute;top:0;right:0;bottom:0;width:min(290px,100%);overflow:auto;background:var(--flaeche);border-left:1px solid var(--akzent);padding:12px 14px;z-index:30;display:flex;flex-direction:column;gap:10px}
+#nachschlag header{border:0;padding:0;justify-content:space-between}#nachschlag input{width:100%;flex:none}
+#nachschlag details{flex:none;border-bottom:1px solid var(--linie)}#nachschlag summary{cursor:pointer;font-weight:600;font-size:17px;padding:10px 0}
+#nachschlag details div{padding:0 0 12px 14px}#nachschlag details p{margin:2px 0}#nachschlag small{color:var(--leise)}
+@media(max-width:820px){#nachschlag{position:fixed;width:min(380px,100%)}}
