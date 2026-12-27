@@ -25,6 +25,8 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 
 **Verbindung:** Bild und Ton laufen per WebRTC, möglichst direkt zwischen den Geräten. Zum Finden dient der kostenlose PeerJS-Vermittlungsserver. Einen eigenen Server oder TURN trägst du in `config.js` ein.
 
+**Videochat:** In der Seitenleiste schaltest du Webcam und Mikrofon getrennt ein, beides ist am Anfang aus. Gefilmt wird mit der Webcam des Spielgeräts, das Handy filmt weiter den Tisch. Das Bild sitzt in der Seitenleiste und verdeckt keine Karten. Du kannst es frei verschieben, an der Ecke vergrößern, wieder an den Rand setzen oder ausblenden. Ausgeblendet wird es auch nicht übertragen. Es ist auf 480 × 360 Bildpunkte, 15 Bilder und 200 kbit pro Sekunde begrenzt, damit das Tischbild Vorrang behält.
+
 **Würfeln und Münze werfen:** Das Ergebnis wird beim Werfenden gezogen und übertragen. Beide sehen denselben Wurf etwa drei Sekunden auf dem Spielfeld, danach steht er im Verlauf. Eigene Würfe kommen von unten, die des Gegenübers von oben.
 
 **Ausgeblendete Zonen** werden beim Gegenüber nicht angezeigt und nicht als erkannte Karten übertragen. Im Videobild sind sie technisch enthalten.
@@ -41,6 +43,7 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 | `kartensuche.js` | Sucht eine gefilmte Karte unter allen Karten (läuft als Worker) |
 | `daten/karten.bin` | Fingerabdrücke aller Kartenbilder, erzeugt von `werkzeug/verzeichnis.py` |
 | `netz.js` | Räume und Verbindungen |
+| `gesicht.js`, `gesicht.css` | Videochat |
 | `matte.js` | Matte mit Eckmarkern als SVG |
 | `probe.js` | Probetisch mit simulierter Kamera |
 | `app.js` | Oberfläche |

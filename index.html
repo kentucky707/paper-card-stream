@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="marken.css">
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="nachschlag.css"><link rel="stylesheet" href="wurf.css"><script src="wurf.js" defer></script></head><body>
+<link rel="stylesheet" href="nachschlag.css"><link rel="stylesheet" href="wurf.css"><link rel="stylesheet" href="gesicht.css"><script src="wurf.js" defer></script></head><body>
 
 <main id="start" class="seite">
   <div class="titel"><h1>Papiertisch</h1><p>Mit echten Karten gegeneinander spielen, auch wenn ihr an verschiedenen Orten sitzt.</p></div>
@@ -47,11 +47,16 @@
     <div id="brett"><div id="unten"></div><canvas></canvas><div id="digital"></div><div id="rahmen"></div><div id="leer"></div></div>
   </section>
   <aside>
+    <section id="gesichter" aria-label="Videochat" hidden>
+      <div id="gesichtbild" title="Zum Verschieben ziehen"><video id="gegnergesicht" playsinline muted autoplay></video><video id="meingesicht" playsinline muted autoplay></video><p id="gesichttext"></p><button type="button" id="gesichtgriff" aria-label="Größe ändern" title="Größe ändern"></button></div>
+      <div class="gesichtleiste"><button type="button" id="gesichtdock">An den Rand</button><button type="button" id="gesichtaus">Ausblenden</button></div></section>
     <section id="pgegner" class="spieler"></section>
     <section id="pich" class="spieler"></section>
     <button id="zug" class="haupt"></button>
     <div class="reihe"><button id="wuerfel">W20 würfeln</button><button id="muenze">Münze werfen</button></div>
-    <button id="ton" class="still">Mikrofon einschalten</button>
+    <div class="reihe"><button id="ton" class="still">Mikrofon einschalten</button><button id="gesicht" class="still">Webcam einschalten</button></div>
+    <label class="gesichtwahl" hidden>Kamera für den Videochat<select id="gesichtwahl"></select></label>
+    <button id="gesichtzeigen" class="still" hidden>Videochat wieder einblenden</button>
     <p id="messung" hidden></p>
     <section id="lupe" hidden><canvas width="640" height="640"></canvas>
       <form id="suche"><input id="kartenname" aria-label="Kartenname" placeholder="Kartenname"><button>Karte zeigen</button></form><img id="kartenbild" alt="" hidden><p id="suchinfo" role="status"></p></section>
@@ -101,7 +106,7 @@
 <audio id="stimme" autoplay></audio>
 
 <script src="vendor/cv.js"></script><script src="vendor/aruco.js"></script><script src="vendor/peerjs.min.js"></script><script src="vendor/qrcode.js"></script>
-<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="app.js"></script>
+<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="gesicht.js"></script><script src="app.js"></script>
 <script src="nachschlag.js"></script>
 <script src="marken.js"></script>
 </body></html>

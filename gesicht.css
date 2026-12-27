@@ -1,0 +1,11 @@
+/* Videochat: sitzt in der Seitenleiste und lässt sich frei auf den Tisch ziehen. */
+#gesichter{position:sticky;top:-12px;z-index:5;width:100%;max-width:320px;flex:none;border-radius:12px;overflow:hidden;background:#120407;border:1px solid var(--linie)}
+#gesichter.frei{position:fixed;z-index:30;max-width:none;box-shadow:0 6px 24px #000a}
+#gesichtbild{position:relative;aspect-ratio:4/3;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}#gesichtbild:active{cursor:grabbing}
+#gesichtbild video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#meingesicht{transform:scaleX(-1)}
+#gesichter.beide #meingesicht{inset:auto 8px 8px auto;width:28%;height:28%;border-radius:6px;border:1.5px solid var(--text)}
+#gesichttext{position:absolute;left:8px;bottom:8px;max-width:65%;margin:0;padding:1px 9px;border-radius:6px;background:#2b0c12d9;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+.gesichtleiste{display:flex;background:var(--flaeche)}.gesichtleiste button{flex:1;min-height:40px;padding:4px 8px;font-size:14px;border:0;border-radius:0;background:none}.gesichtleiste button:hover{color:var(--akzent)}
+#gesichtgriff{position:absolute;right:0;top:0;width:40px;height:40px;min-height:0;padding:0;border:0;background:none;cursor:nesw-resize;touch-action:none}#gesichtgriff::after{content:"";position:absolute;right:7px;top:7px;width:15px;height:15px;border:solid var(--text);border-width:3px 3px 0 0;filter:drop-shadow(0 0 2px #000)}
+.gesichtwahl select{width:100%}
+@media(max-width:820px){#gesichter:not(.frei){position:relative}}
