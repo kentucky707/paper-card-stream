@@ -53,6 +53,7 @@ function kameraSeite() {
 /* ---------- Spieltisch ---------- */
 const ZAEHLER = [['gift', 'Gift'], ['kommandeur', 'Kommandeur']];
 const GANZES_BILD = [[0, 0], [1, 0], [1, 1], [0, 1]];
+const gedreht = (p, r) => p.map((_, i) => p[(i - r + 8) % 4]); // Eckenfolge nach r Vierteldrehungen im Uhrzeigersinn
 const TISCH = { b: 680, h: 382 }; // Annahme ohne Matte, bis eine Karte gemessen wurde
 function pruefeSpieler(s) { // Daten vom Gegenüber nie ungeprüft übernehmen
   if (!s || typeof s !== 'object') return null;
@@ -71,14 +72,14 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
   const lies = probe ? (k, d) => d : gespeichert, merke = probe ? () => { } : speichere; // der Probetisch hinterlässt nichts
   $('start').hidden = true; $('tisch').hidden = false; bleibWach();
   const alt = lies(`spiel-${code}-${platz}`, null);
-  const ich = alt || { name, leben, gift: 0, kommandeur: 0, ecken: lies('ecken', GANZES_BILD), matte: lies('matte', false), mass: lies('mass', TISCH), gemessen: lies('gemessen', false), zonen: lies('zonen', kopie(VORLAGEN.commander)) };
+  const ich = alt || { name, leben, gift: 0, kommandeur: 0, ecken: lies('ecken', GANZES_BILD), matte: lies('matte', false), mass: lies('mass', TISCH), gemessen: lies('gemessen', false), dreh: lies('dreh', 0), hoch: lies('hoch', null), zonen: lies('zonen', kopie(VORLAGEN.commander)) };
   ich.name = name || ich.name;
   let du = null, zug = alt?.zug || { platz: 1, nr: 1 }, netz = null, probetische = [];
   if (solo) { du = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'ton', 'gegnerteil']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
   const video = {}; for (const w of ['gegner', 'eigen']) video[w] = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
   const S = { sicht: 'gegner', art: 'zonen', erstesMal: true, geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null };
 
-  const sichern = () => { merke('zonen', ich.zonen); merke('ecken', ich.ecken); for (const k of ['matte', 'mass', 'gemessen']) merke(k, ich[k]); if (!probe) merke(`spiel-${code}-${platz}`, { ...ich, zug }); };
+  const sichern = () => { merke('zonen', ich.zonen); merke('ecken', ich.ecken); for (const k of ['matte', 'mass', 'gemessen', 'dreh', 'hoch']) merke(k, ich[k]); if (!probe) merke(`spiel-${code}-${platz}`, { ...ich, zug }); };
   const melde = () => { netz?.daten({ t: 'stand', s: ich, zug }); sichern(); };
   const notiz = t => { $('verlauf').prepend(el('li', { textContent: t })); while ($('verlauf').children.length > 12) $('verlauf').lastChild.remove(); };
   const setze = (v, s) => { v.srcObject = s; v.play().catch(() => { }); };
@@ -92,7 +93,7 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
   const roh = () => S.sicht === 'eigen' && S.eigen === 'ecken';
   function plane() {
     const W = brett.clientWidth, H = brett.clientHeight, p = besitzer(), v = video[S.sicht], hat = v.videoWidth > 0;
-    const stand = JSON.stringify([W, H, p?.zonen, roh() && ich.ecken, S.sicht, S.art, S.eigen, S.wahl, S.dreh, p?.mass, S.art === 'digital' && p?.stand, S.sicht === 'eigen' && S.eigen === 'karten' && funde, hat, v.videoWidth, v.videoHeight]);
+    const stand = JSON.stringify([W, H, p?.zonen, roh() && [ich.ecken, ich.dreh], S.sicht, S.art, S.eigen, S.wahl, S.dreh, p?.mass, S.art === 'digital' && p?.stand, S.sicht === 'eigen' && S.eigen === 'karten' && funde, hat, v.videoWidth, v.videoHeight]);
     if (stand === planStand || ziehen) return; planStand = stand;
     const dpr = Math.min(2, devicePixelRatio || 1), c = bild.canvas; c.width = W * dpr; c.height = H * dpr;
     $('unten').replaceChildren(); if (S.sicht !== 'gegner' || S.art !== 'digital' || !hat) zeigeDigital([]);
@@ -101,17 +102,42 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
     teile = []; if (!hat || !p) return;
     const lage = (e, x, y, w, h) => { Object.assign(e.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }); return e; };
     if (roh()) {
-      const d = einpassen(W, H, v.videoWidth / v.videoHeight); teile = [{ r: [0, 0, 1, 1], d, roh: true }];
-      const pkt = ich.ecken.map(([x, y]) => [d[0] + x * d[2], d[1] + y * d[3]]);
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), pg = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-      const linie = () => pg.setAttribute('points', pkt.map(q => q.join()).join(' ')); linie(); svg.append(pg); R.append(svg);
-      pkt.forEach((q, i) => {
-        const g = el('button', { className: 'ecke', title: ['Ecke oben links', 'Ecke oben rechts', 'Ecke unten rechts', 'Ecke unten links'][i] });
-        const setz = () => { g.style.left = q[0] + 'px'; g.style.top = q[1] + 'px'; linie(); }; setz(); R.append(g);
-        const neu = (x, y) => { const n = ich.ecken.map(a => [...a]); n[i] = [zahl((x - d[0]) / d[2], 0, 1, 0), zahl((y - d[1]) / d[3], 0, 1, 0)]; if (!istKonvex(n)) return; ich.ecken = n; q[0] = d[0] + n[i][0] * d[2]; q[1] = d[1] + n[i][1] * d[3]; setz(); };
-        zieh(g, (dx, dy, s) => neu(s[0] + dx, s[1] + dy), () => [...q], () => { S.auto = false; merke('auto', false); werkzeug(); });
-        g.onkeydown = e => { const k = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] }[e.key]; if (k) { e.preventDefault(); S.auto = false; neu(q[0] + k[0], q[1] + k[1]); melde(); } };
+      // Kamerabild gedreht zeigen, mit etwas Rand, damit sich die Griffe am Bildrand fassen lassen
+      const quer = ich.dreh % 2, rand = 30, d = einpassen(W - 2 * rand, H - 2 * rand, quer ? v.videoHeight / v.videoWidth : v.videoWidth / v.videoHeight); d[0] += rand; d[1] += rand;
+      teile = [{ r: [0, 0, 1, 1], d, roh: true }];
+      const zurKamera = eckenZuH(gedreht(GANZES_BILD, ich.dreh)), zurAnsicht = homographie(gedreht(GANZES_BILD, ich.dreh), EINHEIT);
+      const px = p => { const [x, y] = abbilden(zurAnsicht, ...p); return [d[0] + x * d[2], d[1] + y * d[3]]; };
+      const lies4 = () => ich.ecken.map(px), mitte = q => [q.reduce((s, a) => s + a[0], 0) / 4, q.reduce((s, a) => s + a[1], 0) / 4];
+      const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), pg = document.createElementNS(NS, 'polygon'), linien = p.zonen.map(() => document.createElementNS(NS, 'polygon'));
+      linien.forEach(l => l.setAttribute('class', 'zonenlinie')); svg.append(...linien, pg); R.append(svg);
+      const griffe = [], setzeAlle = () => {
+        const q = lies4(), F = eckenZuH(ich.ecken); pg.setAttribute('points', q.join(' '));
+        p.zonen.forEach((z, i) => linien[i].setAttribute('points', [[z.x, z.y], [z.x + z.w, z.y], [z.x + z.w, z.y + z.h], [z.x, z.y + z.h]].map(a => px(abbilden(F, ...a))).join(' ')));
+        for (const g of griffe) { const [x, y] = g.ort(q); g.e.style.left = x + 'px'; g.e.style.top = y + 'px'; }
+      };
+      const imBild = q => q.every(([x, y]) => x >= d[0] - 0.5 && y >= d[1] - 0.5 && x <= d[0] + d[2] + 0.5 && y <= d[1] + d[3] + 0.5);
+      const nimmEcken = q => { const n = q.map(([x, y]) => abbilden(zurKamera, (x - d[0]) / d[2], (y - d[1]) / d[3]).map(w => zahl(w, 0, 1, 0))); if (!istKonvex(n)) return; ich.ecken = n; setzeAlle(); };
+      const grenze = ([x, y]) => [zahl(x, d[0], d[0] + d[2], 0), zahl(y, d[1], d[1] + d[3], 0)];
+      const fertig = () => { S.auto = false; merke('auto', false); neuerMassstab(); werkzeug(); };
+      const griff = (klasse, titel, ort, bewege) => {
+        const e = el('button', { type: 'button', className: klasse, title: titel, ariaLabel: titel }); griffe.push({ e, ort }); R.append(e);
+        zieh(e, (dx, dy, s) => bewege(dx, dy, s), lies4, fertig);
+        e.onkeydown = a => { const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[a.key]; if (k) { a.preventDefault(); const m = a.shiftKey ? 10 : 1; bewege(k[0] * m, k[1] * m, lies4()); fertig(); melde(); } };
+      };
+      griff('griffmitte', 'Feld verschieben', mitte, (dx, dy, s) => { // am Bildrand anhalten, statt das Feld zu verformen
+        const xs = s.map(q => q[0]), ys = s.map(q => q[1]); dx = zahl(dx, d[0] - Math.min(...xs), d[0] + d[2] - Math.max(...xs), 0); dy = zahl(dy, d[1] - Math.min(...ys), d[1] + d[3] - Math.max(...ys), 0); nimmEcken(s.map(([x, y]) => [x + dx, y + dy]));
       });
+      ['Obere', 'Rechte', 'Untere', 'Linke'].forEach((n, i) => griff('kante', n + ' Kante verschieben', q => [(q[i][0] + q[(i + 1) % 4][0]) / 2, (q[i][1] + q[(i + 1) % 4][1]) / 2], (dx, dy, s) => {
+        const a = s[i], b = s[(i + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / l, ny = -(b[0] - a[0]) / l, t = dx * nx + dy * ny; // nur quer zur Kante
+        nimmEcken(s.map((q, k) => k === i || k === (i + 1) % 4 ? grenze([q[0] + nx * t, q[1] + ny * t]) : q));
+      }));
+      ['oben links', 'oben rechts', 'unten rechts', 'unten links'].forEach((n, i) => griff('ecke', 'Ecke ' + n, q => q[i], (dx, dy, s) => nimmEcken(s.map((q, k) => k === i ? grenze([q[0] + dx, q[1] + dy]) : q))));
+      winkel = grad => { // Feld um seine Mitte drehen und so weit verkleinern, dass es im Bild bleibt
+        const s = lies4(), m = mitte(s), c = Math.cos(grad * Math.PI / 180), i = Math.sin(grad * Math.PI / 180);
+        for (let f = 1; f > 0.2; f -= 0.005) { const q = s.map(([x, y]) => [m[0] + f * ((x - m[0]) * c - (y - m[1]) * i), m[1] + f * ((x - m[0]) * i + (y - m[1]) * c)]); if (imBild(q)) { nimmEcken(q); break; } }
+        fertig(); melde();
+      };
+      setzeAlle();
       return;
     }
     if (S.sicht === 'gegner' && S.art !== 'matte') {
@@ -162,7 +188,7 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
     let u = (x0 - t.r[0]) / t.r[2], v = (y0 - t.r[1]) / t.r[3]; const b = (x1 - x0) / t.r[2], h = (y1 - y0) / t.r[3]; if (S.dreh) { u = 1 - u - b; v = 1 - v - h; }
     return [{ r: [x0, y0, x1 - x0, y1 - y0], d: [t.d[0] + u * t.d[2], t.d[1] + v * t.d[3], b * t.d[2], h * t.d[3]] }];
   }));
-  let ziehen = false;
+  let ziehen = false, winkel = () => { };
   function zieh(e, bewege, anfang, ende) {
     e.addEventListener('pointerdown', a => {
       a.preventDefault(); a.stopPropagation(); e.setPointerCapture(a.pointerId); const s = anfang(); ziehen = true;
@@ -175,7 +201,7 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
     requestAnimationFrame(rahmenbild); plane();
     const v = video[S.sicht], p = besitzer(), dpr = Math.min(2, devicePixelRatio || 1), fein = { hell: S.hell, scharf: S.scharf ? 0.7 : 0 };
     if (!teile.length || v.readyState < 2) { if (!teile.length) bild.zeichne(null); }
-    else bild.zeichne(v, roh() ? IDENT : eckenZuH(p.ecken), (S.sicht === 'gegner' && S.art === 'digital' ? reste() : teile).map(t => ({ r: t.r, d: t.d.map(n => n * dpr) })), { ...fein, hell: S.sicht === 'gegner' ? S.hell : 1, dreh: S.dreh && S.sicht === 'gegner' });
+    else bild.zeichne(v, roh() ? eckenZuH(gedreht(GANZES_BILD, ich.dreh)) : eckenZuH(p.ecken), (S.sicht === 'gegner' && S.art === 'digital' ? reste() : teile).map(t => ({ r: t.r, d: t.d.map(n => n * dpr) })), { ...fein, hell: S.sicht === 'gegner' ? S.hell : 1, dreh: S.dreh && S.sicht === 'gegner' });
     if (S.lupe) {
       const lv = video[S.lupe.sicht], lp = S.lupe.sicht === 'gegner' ? du : ich;
       if (lv.readyState >= 2 && lp) { const w = 96 / lp.mass.b, h = 96 / lp.mass.h; lupenbild.zeichne(lv, eckenZuH(lp.ecken), [{ r: [S.lupe.x - w / 2, S.lupe.y - h / 2, w, h], d: [0, 0, 640, 640] }], { ...fein, dreh: S.lupe.dreh }); }
@@ -214,7 +240,7 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
     if (S.sicht === 'gegner') {
       const r = el('input', { type: 'range', min: 0.7, max: 2, step: 0.05, value: S.hell, oninput: e => S.hell = +e.target.value });
       W.replaceChildren(knopf('Digital', S.art === 'digital', neu(() => { S.art = 'digital'; S.erstesMal = false; })), knopf('Live nach Zonen', S.art === 'zonen', neu(() => { S.art = 'zonen'; S.erstesMal = false; })), knopf('Ganzes Feld', S.art === 'matte', neu(() => S.art = 'matte')), el('span', { className: 'abstand' }),
-        knopf('Auf Karte zeigen', S.geste === 'zeigen', neu(() => S.geste = 'zeigen')), knopf('Lupe', S.geste === 'lupe', neu(() => S.geste = 'lupe')), el('span', { className: 'abstand' }),
+        knopf('Auf Karte zeigen', S.geste === 'zeigen', neu(() => { S.geste = 'zeigen'; S.lupe = null; $('lupe').hidden = true; })), knopf('Lupe', S.geste === 'lupe', neu(() => S.geste = 'lupe')), el('span', { className: 'abstand' }),
         knopf('Drehen', S.dreh, neu(() => S.dreh = !S.dreh)), knopf('Schärfen', S.scharf, neu(() => S.scharf = !S.scharf)), el('label', {}, 'Helligkeit', r));
       return;
     }
@@ -222,7 +248,9 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
     if (S.eigen === 'ecken') {
       const c = el('input', { type: 'checkbox', checked: S.auto, onchange: e => { S.auto = e.target.checked; merke('auto', S.auto); werkzeug(); } });
       teil.push(knopf('Ohne Matte', !ich.matte, neu(() => { S.auto = false; merke('auto', false); feldart(false); })), knopf('Mit Matte', ich.matte, neu(() => { S.auto = true; merke('auto', true); feldart(true); })));
-      if (!ich.matte) teil.push(el('span', { textContent: 'Das ganze Bild ist dein Feld. Steht das Handy schräg, zieh die Punkte auf ein Rechteck auf dem Tisch.' }));
+      teil.push(knopf('⟲ Bild drehen', null, () => dreheBild(-1)), knopf('Bild drehen ⟳', null, () => dreheBild(1)));
+      if (!ich.matte) teil.push(knopf('Feld −1°', null, () => winkel(-1)), knopf('Feld +1°', null, () => winkel(1)), knopf('Ganzes Bild', null, () => { ich.ecken = gedreht(GANZES_BILD, ich.dreh); neuerMassstab(); melde(); werkzeug(); }),
+        el('span', { className: 'hinweis', textContent: 'Dreh das Bild, bis es so liegt, wie du am Tisch sitzt. Zieh dann Ecken und Kanten auf dein Spielfeld. Der Punkt in der Mitte verschiebt das ganze Feld.' }));
       else teil.push(el('label', {}, c, 'Eckmarker suchen'), el('span', { id: 'markerinfo', textContent: S.auto ? `${S.gefunden} von 4 gefunden` : 'Ziehe die gelben Punkte auf die Ecken der Matte.' }));
     } else if (S.eigen === 'karten') {
       teil.push(el('span', { id: 'karteninfo' }), knopf('Leeres Feld merken', null, leerMerken), ...(ich.matte ? [] : [knopf('Karte neu messen', null, () => { ich.gemessen = false; karteninfo(); })]), ...(probe || EINGEBETTET ? [] : [knopf('Deckliste', null, () => $('deckdialog').showModal())]));
@@ -243,11 +271,29 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
   const reiter = () => { for (const b of $('reiter').children) b.setAttribute('aria-current', b.dataset.sicht === S.sicht); planStand = ''; werkzeug(); };
   $('reiter').onclick = e => { clearTimeout(zurueck); if (e.target.dataset.sicht) { S.sicht = e.target.dataset.sicht; reiter(); } };
 
+  // Nach jeder Änderung am Feld stimmen Leerbild und Kartengröße nicht mehr.
+  function neuerMassstab() { er.leer = null; er.spuren = []; er.rest = []; if (!ich.matte) ich.gemessen = false; formatSchaetzen(); planStand = ''; }
+  function formatSchaetzen() { // Seitenverhältnis des Felds aus dem Kamerabild
+    const v = video.eigen; if (ich.matte || ich.gemessen || !v.videoWidth) return false;
+    const q = ich.ecken.map(([x, y]) => [x * v.videoWidth, y * v.videoHeight]), l = (a, b) => Math.hypot(q[a][0] - q[b][0], q[a][1] - q[b][1]);
+    const h = zahl(Math.round(TISCH.b * (l(1, 2) + l(3, 0)) / (l(0, 1) + l(2, 3))), 150, 2000, TISCH.h); if (Math.abs(h - ich.mass.h) <= 1 && ich.mass.b === TISCH.b) return false;
+    ich.mass = { b: TISCH.b, h }; er.leer = null; return true;
+  }
+  function dreheBild(r) {
+    ich.dreh = (ich.dreh + r + 4) % 4; if (!ich.matte || !S.auto) ich.ecken = gedreht(ich.ecken, (r + 4) % 4);
+    neuerMassstab(); melde(); werkzeug();
+  }
+  function bildlage(v) { // Hochkant ankommendes Bild quer legen; dreht sich das Handy, von vorn anfangen
+    const hoch = v.videoHeight > v.videoWidth; if (ich.hoch === hoch) return;
+    if (ich.hoch !== null || hoch) { ich.dreh = hoch ? 1 : 0; if (!ich.matte) ich.ecken = gedreht(GANZES_BILD, ich.dreh); neuerMassstab(); }
+    ich.hoch = hoch; melde(); werkzeug();
+  }
+
   /* Eckmarker suchen */
   function feldart(matte) {
     if (ich.matte === matte) return; merke(ich.matte ? 'zonen-matte' : 'zonen-tisch', ich.zonen);
     ich.matte = matte; ich.zonen = lies(matte ? 'zonen-matte' : 'zonen-tisch', kopie(VORLAGEN.commander)); S.wahl = -1; er.leer = null; er.spuren = [];
-    if (matte) ich.mass = { b: MATTE.b, h: MATTE.h }; else { ich.mass = { ...TISCH }; ich.gemessen = false; ich.ecken = kopie(GANZES_BILD); }
+    if (matte) ich.mass = { b: MATTE.b, h: MATTE.h }; else { ich.mass = { ...TISCH }; ich.gemessen = false; ich.ecken = gedreht(GANZES_BILD, ich.dreh); formatSchaetzen(); }
     planStand = ''; melde(); werkzeug();
   }
   const detektor = new AR.Detector({ dictionaryName: 'ARUCO_MIP_36h12', maxHammingDistance: 4 }), suchbild = document.createElement('canvas'), sc = suchbild.getContext('2d', { willReadFrequently: true });
@@ -286,7 +332,8 @@ async function spieltisch({ code, platz, name, leben, probe, solo }) {
     if (ziehen) return;
     const v = video.eigen;
     if (v.readyState >= 2) {
-      if (!ich.matte && !ich.gemessen) { const h = Math.round(ich.mass.b * v.videoHeight / v.videoWidth); if (Math.abs(h - ich.mass.h) > 1) { ich.mass = { b: ich.mass.b, h }; er.leer = null; melde(); } if (er.bereit) { const m = er.messe(v, ich.ecken, ich.mass); if (m) { ich.mass = m; ich.gemessen = true; notiz('Kartengröße gemessen'); melde(); planStand = ''; } } }
+      bildlage(v);
+      if (!ich.matte && !ich.gemessen) { if (formatSchaetzen()) { planStand = ''; melde(); } if (er.bereit) { const m = er.messe(v, ich.ecken, ich.mass); if (m) { ich.mass = m; ich.gemessen = true; notiz('Kartengröße gemessen'); melde(); planStand = ''; } } }
       else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { const d = packe(er, ich), s = JSON.stringify(d); funde = JSON.stringify(er.spuren.map(q => [q.id, q.name, Math.round(q.x), Math.round(q.y), Math.round(q.w * 5)])); if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm({ karten: d.k, rest: d.r }); } }
       karteninfo();
     }
