@@ -92,20 +92,20 @@ function pruefeKarten(d) {
     rest: (Array.isArray(d.r) ? d.r : []).slice(0, 80).filter(r => Array.isArray(r) && r.length === 4 && r.every(z)) };
 }
 
-async function spieltisch({ code, platz, name, modus, probe, solo }) {
+async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, deckFest }) {
   const lies = probe ? (k, d) => d : gespeichert, merke = probe ? () => { } : speichere; // der Probetisch hinterlässt nichts
   $('start').hidden = true; $('tisch').hidden = false; bleibWach();
   const alt = lies(`spiel-${code}-${platz}`, null);
   const startmodus = pruefeModus(alt?.modus) || (alt ? 'commander' : modus), zk = k => ich.modus === 'standard' ? k + '-standard' : k; // eigene Zonen je Modus
   const ich = alt || { name, leben: MODI[startmodus].leben, gift: 0, kommandeur: 0, ecken: lies('ecken', GANZES_BILD), matte: lies('matte', false), mass: lies('mass', TISCH), gemessen: lies('gemessen', false), dreh: lies('dreh', 0), hoch: lies('hoch', null), zonen: lies(startmodus === 'standard' ? 'zonen-standard' : 'zonen', kopie(VORLAGEN[startmodus])) };
-  ich.modus = startmodus;
+  ich.modus = startmodus; delete ich.deck; // die Deckwahl geht den Mitspieler nichts an
   ich.name = name || ich.name;
   let du = null, zug = alt?.zug || { platz: 1, nr: 1 }, netz = null, probetische = [];
   if (solo) { du = Object.create(ich); du.name = 'Gegnersicht'; for (const id of ['pgegner', 'zug', 'ton', 'einladen']) $(id).hidden = true; $('reiter').children[0].textContent = 'Gegnersicht'; if (EINGEBETTET) $('qrteil').hidden = true; }
   const video = {}; for (const w of ['gegner', 'eigen']) video[w] = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
   const S = { sicht: 'gegner', art: 'digital', geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null };
 
-  const sichern = () => { merke(zk('zonen'), ich.zonen); merke('ecken', ich.ecken); for (const k of ['matte', 'mass', 'gemessen', 'dreh', 'hoch']) merke(k, ich[k]); if (!probe) merke(`spiel-${code}-${platz}`, { ...ich, zug }); };
+  const sichern = () => { merke(zk('zonen'), ich.zonen); merke('ecken', ich.ecken); for (const k of ['matte', 'mass', 'gemessen', 'dreh', 'hoch']) merke(k, ich[k]); if (!probe) merke(`spiel-${code}-${platz}`, { ...ich, zug, deck: deck?.id || '' }); };
   const melde = () => { netz?.daten({ t: 'stand', s: ich, zug }); sichern(); };
   const notiz = t => { $('verlauf').prepend(el('li', { textContent: t })); while ($('verlauf').children.length > 12) $('verlauf').lastChild.remove(); };
   const setze = (v, s) => { v.srcObject = s; v.play().catch(() => { }); };
@@ -305,7 +305,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
         el('span', { className: 'hinweis', textContent: 'Dreh das Bild, bis es so liegt, wie du am Tisch sitzt. Zieh dann Ecken und Kanten auf dein Spielfeld. Der Punkt in der Mitte verschiebt das ganze Feld.' }));
       else teil.push(el('label', {}, c, 'Eckmarker suchen'), el('span', { id: 'markerinfo', textContent: S.auto ? `${S.gefunden} von 4 gefunden` : 'Ziehe die gelben Punkte auf die Ecken der Matte.' }));
     } else if (S.eigen === 'karten') {
-      teil.push(el('span', { id: 'karteninfo' }), knopf('Leeres Feld merken', null, leerMerken), ...(ich.matte ? [] : [knopf('Karte neu messen', null, () => { ich.gemessen = false; karteninfo(); })]), ...(probe || EINGEBETTET ? [] : [knopf('Deckliste', null, () => zeigeDeck())]));
+      teil.push(el('span', { id: 'karteninfo' }), knopf('Leeres Feld merken', null, leerMerken), ...(ich.matte ? [] : [knopf('Karte neu messen', null, () => { ich.gemessen = false; karteninfo(); })]), ...(probe || EINGEBETTET ? [] : [knopf(deck ? `Deck: ${deck.name}` : 'Deck wählen', null, () => zeigeDeck())]));
     } else {
       const z = ich.zonen[S.wahl], v = el('select', { ariaLabel: 'Vorlage', onchange: neu.call(null, () => { }) });
       v.append(el('option', { textContent: 'Vorlage laden …', value: '' }), el('option', { textContent: 'Commander', value: 'commander' }), el('option', { textContent: 'Standard', value: 'standard' }));
@@ -369,10 +369,13 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
 
   /* Karten erkennen */
   const er = new Erkenner(), erGegner = probe && new Erkenner(); let funde = '', letzteKarten = '', deckNr = 0, gefragt = null;
-  for (const g of lies('gelernt2', [])) if (!probe && (g.img === null || BILD_OK.test(g.img))) er.vorlagen.push({ name: g.name, img: g.img, m: Uint8Array.from(atob(g.m), c => c.charCodeAt(0)), gelernt: true });
+  const gelernte = []; // von Hand benannte Karten; d nennt das Deck, zu dem sie gehören
+  for (const g of lies('gelernt2', [])) if (!probe && (g.img === null || BILD_OK.test(g.img))) gelernte.push({ name: g.name, img: g.img, m: Uint8Array.from(atob(g.m), c => c.charCodeAt(0)), gelernt: true, d: g.d });
+  const passendGelernt = () => gelernte.filter(v => !v.d || v.d === deck?.id);
+  er.vorlagen = passendGelernt();
   function karteninfo() {
     const i = $('karteninfo'); if (!i) return;
-    i.textContent = video.eigen.readyState < 2 ? 'Erst die Kamera verbinden.' : er.gestoert > 8 ? 'Das Bild passt nicht mehr zum leeren Feld. Vermutlich hat sich die Kamera bewegt. Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !er.bereit ? 'Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !ich.matte && !ich.gemessen ? 'Leg jetzt eine einzelne Karte aufs leere Feld.' : !er.vorlagen.length ? (EINGEBETTET ? 'Leg Karten hin, tippe sie an und benenne sie. Danach werden sie erkannt.' : 'Lade deine Deckliste, damit Karten erkannt werden.') : `${er.spuren.filter(s => s.name).length} von ${er.spuren.length} Karten erkannt. Falsch oder offen? Karte antippen.`;
+    i.textContent = video.eigen.readyState < 2 ? 'Erst die Kamera verbinden.' : er.gestoert > 8 ? 'Das Bild passt nicht mehr zum leeren Feld. Vermutlich hat sich die Kamera bewegt. Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !er.bereit ? 'Räum das Feld leer und tippe auf „Leeres Feld merken“.' : !ich.matte && !ich.gemessen ? 'Leg jetzt eine einzelne Karte aufs leere Feld.' : !er.vorlagen.length ? (EINGEBETTET ? 'Leg Karten hin, tippe sie an und benenne sie. Danach werden sie erkannt.' : deck ? $('deckinfo').textContent : 'Wähle dein Deck, damit Karten erkannt werden.') : `${er.spuren.filter(s => s.name).length} von ${er.spuren.length} Karten erkannt. Falsch oder offen? Karte antippen.`;
   }
   // Das leere Feld übersteht ein Neuladen der Seite, damit der Tisch mitten im Spiel nicht geräumt werden muss.
   const leerSichern = () => { if (!probe && er.leer) { let t = ''; for (let i = 0; i < er.leer.length; i += 8192) t += String.fromCharCode(...er.leer.subarray(i, i + 8192)); merke('leer', { code, ecken: ich.ecken, mass: er.leerMass, d: btoa(t) }); } };
@@ -412,7 +415,15 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
     gefragt = s; if (!probe && !EINGEBETTET && !deckDa()) return zeigeDeck(true);
     benenne();
   }
-  function zeigeDeck(einzeln) { $('nureine').hidden = !einzeln; if (!$('deckdialog').open) $('deckdialog').showModal(); }
+  function zeigeDeck(einzeln) {
+    Decks.oeffne({ modus: () => ich.modus, aktiv: () => deck?.id, waehle: d => { deckFest = true; nimmDeck(d); }, geaendert: d => { if (d && d.id === deck?.id) nimmDeck(d); } }, einzeln);
+  }
+  // Deck wechseln: Karten des vorigen Decks vergessen. Nur umbenannt oder dasselbe Deck: alles bleibt, wie es ist.
+  function nimmDeck(d) {
+    const anderes = d.id !== deck?.id, laden = anderes || d.text !== deck.text || !deckDa(); deck = d; Decks.benutzt(d); sichern();
+    if (anderes) { er.spuren = []; er.fort = []; er.rest = []; planStand = ''; notiz(`Deck: ${d.name}`); }
+    if (laden) deckLaden(d.text); werkzeug(); anleitung();
+  }
   function benenne() {
     const s = gefragt; $('welche').value = s.name || ''; $('welcheinfo').textContent = ''; $('decknamen').replaceChildren(...[...new Set(er.vorlagen.map(v => v.name))].sort().map(value => el('option', { value })));
     zeigeAusschnitt(); if (!$('kartendialog').open) $('kartendialog').showModal();
@@ -424,7 +435,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
   $('kartedrehen').onclick = () => { er.setze(gefragt, kopfueber(gefragt.q)); er.aussehen(gefragt); zeigeAusschnitt(); };
   $('nureine').onclick = () => { $('deckdialog').close(); benenne(); };
   function lerne(name, img, vorlage) {
-    const m = er.lerne(gefragt, name, img, vorlage); merke('gelernt2', [...lies('gelernt2', []), ...(probe || (img && !BILD_OK.test(img)) ? [] : [{ name, img, m: btoa(String.fromCharCode(...m)) }])].slice(-300)); planStand = ''; funde += '.'; $('kartendialog').close();
+    const m = er.lerne(gefragt, name, img, vorlage), d = img ? deck?.id : undefined; gelernte.push(Object.assign(er.vorlagen.at(-1), { d })); merke('gelernt2', [...lies('gelernt2', []), ...(probe || (img && !BILD_OK.test(img)) ? [] : [{ name, img, d, m: btoa(String.fromCharCode(...m)) }])].slice(-300)); planStand = ''; funde += '.'; $('kartendialog').close();
   }
   $('kartenform').onsubmit = async e => {
     e.preventDefault(); const n = $('welche').value.trim(); if (!n) return; const v = er.vorlagen.find(v => !v.gelernt && v.name.toLowerCase() === n.toLowerCase()) || er.vorlagen.find(v => v.name.toLowerCase() === n.toLowerCase()); if (v) return lerne(v.name, v.img, v.gelernt ? null : v.m);
@@ -433,12 +444,10 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
   };
   $('verdeckt').onclick = () => lerne('Verdeckte Karte', null); $('kartenzu').onclick = () => $('kartendialog').close();
   async function deckLaden(text) {
-    const nr = ++deckNr; er.vorlagen = er.vorlagen.filter(v => v.gelernt); $('deckinfo').textContent = 'Karten werden geladen …';
-    try { await ladeDeck(text, { neu: v => { if (nr === deckNr) er.vorlagen.push(v); }, symbole: s => { er.symbole = s; }, stand: s => { if (nr === deckNr) $('deckinfo').textContent = s; }, abbruch: () => nr !== deckNr }); } catch { $('deckinfo').textContent = 'Scryfall ist gerade nicht erreichbar. Bitte später noch einmal laden.'; }
+    const nr = ++deckNr; er.vorlagen = passendGelernt(); $('deckinfo').textContent = 'Karten werden geladen …';
+    try { await ladeDeck(text, { neu: v => { if (nr === deckNr) er.vorlagen.push(v); }, symbole: s => { er.symbole = s; }, fehlend: n => { if (nr === deckNr) notiz(`Nicht gefunden: ${n.join(', ')}`); }, stand: s => { if (nr === deckNr) $('deckinfo').textContent = s; }, abbruch: () => nr !== deckNr }); } catch { $('deckinfo').textContent = 'Scryfall ist gerade nicht erreichbar. Bitte später noch einmal laden.'; }
   }
-  $('deck').value = lies('deck', ''); $('deckzu').onclick = () => $('deckdialog').close();
-  $('deckladen').onclick = () => { merke('deck', $('deck').value); if ($('deck').value.trim()) deckLaden($('deck').value); };
-  if (!probe && !EINGEBETTET && $('deck').value.trim()) deckLaden($('deck').value);
+  if (probe || EINGEBETTET) deck = null; else if (deck) { Decks.benutzt(deck); deckLaden(deck.text); }
   if (solo && EINGEBETTET) fetch('testdeck.json').then(a => a.ok ? a.json() : []).then(async l => { // mitgeliefertes Testdeck
     for (const k of l) try { er.vorlagen.push(await ladeVorlage({ name: k.name, img: k.img, klein: k.img })); } catch { }
     karteninfo();
@@ -485,6 +494,8 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
     if (m === ich.modus) return; const anfang = ich.leben === MODI[ich.modus].leben; ich.modus = m; if (anfang || solo) ich.leben = MODI[m].leben;
     ich.zonen = !ich.matte && ich.gemessen && !erledigt[zk('eigen')] ? passendeZonen(m, ich.mass) : lies(zk('zonen'), kopie(VORLAGEN[m]));
     S.wahl = -1; planStand = ''; notiz(`Modus: ${MODI[m].name}`);
+    // Der Gastgeber gibt den Modus vor: ein nur vorgeschlagenes Deck durch das passende ersetzen
+    if (!probe && !EINGEBETTET && !deckFest && deck?.modus !== m) { const d = Decks.vorschlag(m); if (d) nimmDeck(d); }
   }
   if (solo) setzeModus(modus); // „Allein testen“ behält seinen Code, der Modus kommt vom Start
   if (ich.gemessen && !ich.matte && !erledigt[zk('eigen')]) ich.zonen = passendeZonen(ich.modus, ich.mass); // Zonen aus älteren Versionen waren oft kleiner als die Karten
@@ -492,7 +503,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
     { name: 'Kamera verbinden', fertig: () => lage.kam, text: () => lage.handy ? 'Dein Handy ist verbunden. Tippe dort auf „Kamera starten“.' : 'Dein Handy filmt den Tisch, hier siehst du das Bild.', tun: ['Kamera verbinden', () => $('dialog').showModal()] },
     { name: 'Leeren Tisch zeigen', ort: 'ecken', fertig: () => er.bereit && er.gestoert < 9, text: () => er.gestoert > 8 ? 'Das Bild passt nicht mehr, vermutlich hat sich die Kamera bewegt. Räum den Tisch leer und merke ihn neu.' : 'Räum den Tisch leer, auch Hände und Würfel. Liegt mehr im Bild als dein Spielfeld, zieh den gelben Rahmen passend.', tun: ['Tisch ist leer, merken', leerMerken] },
     { name: 'Erste Karte hinlegen', ort: 'karten', fertig: () => ich.matte || ich.gemessen, text: () => 'Leg eine einzelne Karte hin und nimm die Hand weg. Kartengröße und Zonen stellen sich danach von selbst ein.' },
-    ...(EINGEBETTET ? [] : [{ name: 'Deckliste laden', ort: 'karten', fertig: () => deckDa() || erledigt.deck, text: () => 'Danach erkennt die App deine Karten von selbst. Du musst sie nicht einzeln auflegen oder zuordnen.', tun: ['Deckliste eingeben', () => zeigeDeck()], ohne: haken('deck') }]),
+    ...(EINGEBETTET ? [] : [{ name: 'Deck wählen', ort: 'karten', fertig: () => deckDa() || erledigt.deck, text: () => 'Danach erkennt die App deine Karten von selbst. Du musst sie nicht einzeln auflegen oder zuordnen.', tun: ['Deck wählen', () => zeigeDeck()], ohne: haken('deck') }]),
     ...(solo || platz === 2 ? [] : [{ name: 'Mitspieler einladen', fertig: () => lage.tisch, text: () => 'Dein Tisch ist bereit. Schick deinem Mitspieler den Link.', tun: ['Mitspieler einladen', () => $('einladedialog').showModal()] }])];
   function anleitung(springe) {
     const nr = SCHRITTE.findIndex(s => !s.fertig()), s = SCHRITTE[nr], A = $('anleitung'), stand = JSON.stringify([hilfeAn, nr, s?.text()]);
@@ -562,7 +573,23 @@ async function spieltisch({ code, platz, name, modus, probe, solo }) {
 $('name').value = gespeichert('name', '');
 const gewaehlt = () => pruefeModus(document.querySelector('[name=modus]:checked')?.value) || 'commander';
 document.querySelector(`[name=modus][value=${pruefeModus(gespeichert('modus', '')) || 'commander'}]`).checked = true;
-const los = o => { speichere('modus', gewaehlt()); const name = $('name').value.trim(); speichere('name', name); return spieltisch({ name: name || (o.probe ? 'Du' : `Spieler ${o.platz}`), modus: gewaehlt(), ...o }); };
+// Deck schon vor dem Spiel wählen: vorgeschlagen wird das zuletzt gespielte im gewählten Modus, bei einer Rückkehr das aus diesem Spiel.
+const eingeladen = einladung.code.length === 8 && einladung.rolle === 'tisch', altesSpiel = eingeladen ? gespeichert(`spiel-${einladung.code}-${einladung.platz}`, null) : null;
+const startModus = () => eingeladen ? pruefeModus(altesSpiel?.modus) : gewaehlt(); // Gäste erfahren den Modus erst vom Gastgeber
+let deckFest = false;
+function zeigeDeckwahl(id) {
+  const l = Decks.liste(), m = startModus(), gruppe = (label, d) => d.length ? [el('optgroup', { label }, ...d.map(d => el('option', { value: d.id, textContent: d.name })))] : [];
+  $('deckfeld').hidden = !l.length; $('meinedecks').textContent = l.length ? 'Meine Decks' : 'Deck speichern';
+  $('deckauswahl').replaceChildren(...Object.keys(MODI).sort((a, b) => (b === m) - (a === m)).flatMap(k => gruppe(MODI[k].name, l.filter(d => d.modus === k))), el('option', { value: '', textContent: 'Ohne Deck' }));
+  $('deckauswahl').value = l.some(d => d.id === id) ? id : '';
+}
+const schlageVor = () => { deckFest = false; zeigeDeckwahl(Decks.vorschlag(startModus())?.id); };
+if (typeof altesSpiel?.deck === 'string') { deckFest = true; zeigeDeckwahl(altesSpiel.deck); } else schlageVor();
+$('deckteil').hidden = EINGEBETTET;
+$('deckauswahl').onchange = () => { deckFest = true; };
+$('neuteil').addEventListener('change', () => { if (!(deckFest && Decks.hole($('deckauswahl').value)?.modus === gewaehlt())) schlageVor(); });
+$('meinedecks').onclick = () => Decks.oeffne({ modus: () => startModus() || gewaehlt(), aktiv: () => $('deckauswahl').value, waehle: d => { deckFest = true; zeigeDeckwahl(d.id); }, geaendert: () => zeigeDeckwahl($('deckauswahl').value) });
+const los = o => { speichere('modus', gewaehlt()); const name = $('name').value.trim(); speichere('name', name); return spieltisch({ name: name || (o.probe ? 'Du' : `Spieler ${o.platz}`), modus: gewaehlt(), deck: Decks.hole($('deckauswahl').value), deckFest, ...o }); };
 const betrete = (code, platz) => { history.replaceState(null, '', link(code, platz)); return los({ code, platz }); };
 $('solo').onclick = () => { const code = gespeichert('solocode', null) || neuerCode(); speichere('solocode', code); return los({ solo: true, platz: 1, code }); }; // gleicher Code nach dem Neuladen, damit das Handy verbunden bleibt
 $('probe').onclick = () => los({ probe: true, platz: 1, code: 'PROBE' });

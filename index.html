@@ -17,6 +17,7 @@
       <label class="wahl"><input type="radio" name="modus" value="standard"><span>Standard</span></label>
       <label class="wahl"><input type="radio" name="modus" value="commander" checked><span>Commander</span></label>
       <p class="klein">Setzt Zonen und Lebenspunkte: Standard 20, Commander 40. Dein Mitspieler übernimmt die Wahl.</p></fieldset>
+    <div class="reihe" id="deckteil"><label id="deckfeld">Dein Deck<select id="deckauswahl"></select></label><button type="button" id="meinedecks">Meine Decks</button></div>
     <button class="haupt" id="neu" type="submit">Neues Spiel eröffnen</button>
     <button type="button" id="solo">Allein testen mit eigener Kamera</button>
     <div class="reihe" id="codeteil"><label>Spielcode vom Mitspieler<input id="code" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="8 Zeichen"></label><button type="button" id="beitreten">Beitreten</button></div>
@@ -68,9 +69,23 @@
   <p>Oder sag den Spielcode durch:</p><p id="grosscode" class="code"></p>
   <p class="klein">Diesen Link nicht mit deinem eigenen Handy öffnen. Dein Handy koppelst du über „Kamera verbinden“.</p>
   <p id="einladinfo" role="status"></p><button id="einladzu">Schließen</button></dialog>
-<dialog id="deckdialog"><h2>Deckliste laden</h2><p><b>Die App erkennt deine Karten danach von selbst.</b> Du musst sie nicht einzeln auflegen oder zuordnen.</p><p>Füge deine Liste ein, zum Beispiel den Textexport von Moxfield oder Archidekt. Mit Setkürzel und Nummer trifft die Erkennung deine Ausgabe am besten.</p>
-  <textarea id="deck" rows="11" aria-label="Deckliste" placeholder="1 Sol Ring&#10;1 Lightning Bolt (CLU) 141&#10;4 Forest"></textarea>
-  <p id="deckinfo" role="status"></p><div class="reihe"><button id="deckladen" class="haupt">Deck laden</button><button id="deckzu">Schließen</button></div><button id="nureine" class="still" hidden>Ohne Deckliste nur diese eine Karte benennen</button></dialog>
+<dialog id="deckdialog"><h2>Meine Decks</h2>
+  <div id="deckuebersicht"><p id="deckleer">Noch kein Deck gespeichert.</p><ul id="deckliste"></ul>
+    <button type="button" id="deckneu">Neues Deck</button>
+    <div class="reihe"><button type="button" id="deckexport" class="still">Exportieren</button><button type="button" id="deckimport" class="still">Importieren</button><button type="button" id="deckzu">Schließen</button></div>
+    <input type="file" id="deckdatei" accept=".json,application/json" hidden>
+    <p class="klein">Deine Decks liegen nur in diesem Browser auf diesem Gerät. Mit „Exportieren“ sicherst du sie als Datei.</p></div>
+  <form id="deckform" hidden><h3 id="deckformtitel">Neues Deck</h3>
+    <div class="reihe"><label>Name<input id="deckname" maxlength="60" autocomplete="off" placeholder="Name des Decks"></label><label>Spielart<select id="deckmodus"><option value="standard">Standard</option><option value="commander">Commander</option></select></label></div>
+    <div class="reihe" id="deckreiter"><button type="button" data-teil="karten">Karten</button><button type="button" data-teil="text">Liste einfügen</button></div>
+    <div id="deckkarten"><div class="reihe" id="deckplus"><label>Karte hinzufügen<input id="neuekarte" list="kartenvorschlag" autocomplete="off" placeholder="Kartenname"></label><datalist id="kartenvorschlag"></datalist><button type="button" id="karteplus">Hinzufügen</button></div>
+      <p id="deckzahl" class="klein"></p><ul id="deckzeilen"></ul></div>
+    <div id="decktext"><p class="klein">Füge deine Liste als Text ein, zum Beispiel den Textexport von Moxfield, Archidekt oder ManaBox. Mit Setkürzel und Nummer übernimmt die App gleich deine Ausgabe.</p>
+      <textarea id="deck" rows="11" aria-label="Deckliste" placeholder="1 Sol Ring&#10;1 Lightning Bolt (CLU) 141&#10;4 Forest"></textarea></div>
+    <div class="reihe"><button class="haupt">Speichern</button><button type="button" id="deckabbruch">Abbrechen</button><button type="button" id="deckweg" class="still">Löschen</button></div></form>
+  <div id="druckwahl" hidden><h3 id="drucktitel"></h3><p class="klein">Tippe auf die Ausgabe, die du besitzt. Kartenbilder: Scryfall.</p><div id="drucke"></div>
+    <div class="reihe"><button type="button" id="druckmehr" hidden>Weitere Ausgaben laden</button><button type="button" id="druckzu">Zurück zum Deck</button></div></div>
+  <p id="deckmeldung" role="status"></p><p id="deckinfo" role="status"></p><button id="nureine" class="still" hidden>Ohne Deckliste nur diese eine Karte benennen</button></dialog>
 <dialog id="kartendialog"><h2>Welche Karte ist das?</h2><canvas id="kartenausschnitt" width="252" height="352"></canvas><button type="button" id="kartedrehen">Bild um 180° drehen</button>
   <p class="klein">Nur nötig, wenn eine Karte nicht von selbst erkannt wird, zum Beispiel weil sie nicht in deiner Deckliste steht.</p>
   <form id="kartenform"><label>Kartenname<input id="welche" list="decknamen" autocomplete="off"></label><datalist id="decknamen"></datalist><p id="welcheinfo" role="status"></p>
@@ -78,6 +93,6 @@
 <audio id="stimme" autoplay></audio>
 
 <script src="vendor/cv.js"></script><script src="vendor/aruco.js"></script><script src="vendor/peerjs.min.js"></script><script src="vendor/qrcode.js"></script>
-<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="erkennung.js"></script><script src="karten.js"></script><script src="netz.js"></script><script src="app.js"></script>
+<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="erkennung.js"></script><script src="karten.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="app.js"></script>
 <script src="nachschlag.js"></script>
 </body></html>
