@@ -1,4 +1,4 @@
-// Karte groß sehen. Darüberfahren zeigt sie nur dir, gedrückt halten zeigt sie beiden, bis du loslässt.
+// Karte groß sehen. Darüberfahren zeigt sie nur dir, gedrückt halten zeigt sie allen, bis du loslässt.
 // Übertragen wird nur die Kennung der Karte. Jede Seite schlägt sie in den Karten nach, die sie ohnehin schon sieht.
 const Fokus = (() => {
   const el = (t, a = {}, ...k) => { const e = Object.assign(document.createElement(t), a); e.append(...k); return e; };
@@ -33,7 +33,7 @@ const Fokus = (() => {
       const z = halte || (sein && karte(sein) ? sein : null) || nur, k = z && karte(z), beide = z && z !== nur;
       const o = beide ? ort(z) : null; rahmen.hidden = !o; if (o) Object.assign(rahmen.style, { left: o.x - o.b / 2 - 6 + 'px', top: o.y - o.h / 2 - 6 + 'px', width: o.b + 12 + 'px', height: o.h + 12 + 'px' });
       if (!k || dialog && !beide) { gross.hidden = true; gemalt = ''; return; }
-      const wer = z === halte ? 'Du zeigst' : beide ? `${gegner()} zeigt` : '', hinweis = beide ? '' : tasten(z), stand = JSON.stringify([k.id, k.name, k.bild, k.m, k.n, k.wert, wer, hinweis]);
+      const wer = z === halte ? 'Du zeigst' : beide ? `${gegner(z.wer)} zeigt` : '', hinweis = beide ? '' : tasten(z), stand = JSON.stringify([k.id, k.name, k.bild, k.m, k.n, k.wert, wer, hinweis]);
       if (stand !== gemalt) {
         gemalt = stand; gross.className = beide ? 'beide' : '';
         gross.replaceChildren(...(wer ? [el('strong', { textContent: wer })] : []), k.bild ? el('img', { src: k.bild, alt: k.name || 'Noch nicht erkannte Karte' }) : el('div', { className: 'ohnebild' }, el('b', { textContent: k.name || 'Noch nicht erkannt' }), k.wert || ''),
@@ -45,7 +45,7 @@ const Fokus = (() => {
     }
     return {
       male, haelt: () => !!halte, maus: () => maus && maus.art !== 'touch' ? { clientX: maus.x, clientY: maus.y } : null,
-      nimm: d => { if (d.weg) sein = null; else if ([1, 2].includes(d.p) && Number.isInteger(d.id)) sein = { p: d.p, id: d.id, bis: Date.now() + ABLAUF }; }, // läuft ab, falls das Ende verloren geht
+      nimm: (d, wer) => { if (d.weg) { if (sein?.wer === wer) sein = null; } else if ([1, 2, 3, 4].includes(d.p) && Number.isInteger(d.id)) sein = { p: d.p, id: d.id, wer, bis: Date.now() + ABLAUF }; }, // läuft ab, falls das Ende verloren geht
     };
   }
   return { neu };
