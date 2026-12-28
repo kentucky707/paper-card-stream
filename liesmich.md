@@ -43,6 +43,12 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 
 **Zugende zurücknehmen:** Der Knopf steht nach jedem eigenen Zugende 15 Sekunden in der Seitenleiste, solange das Gegenüber den Zug nicht schon weitergegeben hat. Eigene Pfeile kommen dabei wieder.
 
+**Prüfung vor dem Spiel:** „Vor dem Spiel prüfen“ in der Seitenleiste und am Ende der Einrichtung zeigt laufend, ob Kamera, Schärfe, Mikrofon, Ton vom Mitspieler und Verbindung stimmen, und nennt sonst die Lösung. Die Schärfe misst die App an einer Karte auf dem Feld (`kantenschaerfe` in `spielcheck.js`). Vom Mikrofon wird nur die Lautstärke gemessen, nichts wird aufgenommen. Die Grenzwerte stammen aus simulierten Kamerabildern mit echten Kartenbildern.
+
+**Zuletzt angesehen:** Die Seitenleiste merkt sich die letzten zwölf Karten, die du mit Zeigen oder Lupe angetippt, gesucht oder mindestens eine Sekunde lang mit der Maus angesehen hast (beim Ansehen nur Karten des Gegenübers), und alles, was ihr euch gegenseitig zeigt. Antippen holt eine Karte wieder groß hervor, nur für dich. Nach dem Neuladen ist die Liste leer.
+
+**Tasten im Spiel:** Die Leertaste beendet den eigenen Zug, Pfeil hoch und runter ändern die eigenen Lebenspunkte um 1, mit Umschalt um 5. In Eingabefeldern, offenen Fenstern und im Reiter „Decks“ gelten sie nicht. Wer mit Tab auf einen Knopf geht, löst ihn weiter mit der Leertaste aus.
+
 **Würfeln und Münze werfen:** Das Ergebnis wird beim Werfenden gezogen und übertragen. Beide sehen denselben Wurf etwa drei Sekunden auf dem Spielfeld, danach steht er im Verlauf. Eigene Würfe kommen von unten, die des Gegenübers von oben.
 
 **Ausgeblendete Zonen** werden beim Gegenüber nicht angezeigt und nicht als erkannte Karten übertragen. Im Videobild sind sie technisch enthalten.
@@ -62,6 +68,9 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 | `einlesen.js` | Karten per Kamera ins Deck aufnehmen |
 | `kartensuche.js` | Sucht eine gefilmte Karte unter allen Karten (läuft als Worker) |
 | `daten/karten.bin` | Fingerabdrücke aller Kartenbilder, erzeugt von `werkzeug/verzeichnis.py` |
+| `spielcheck.js`, `spielcheck.css` | Prüfung vor dem Spiel |
+| `angesehen.js` | Zuletzt angesehene Karten |
+| `tasten.js` | Leertaste und Pfeiltasten im Spiel |
 | `netz.js` | Räume und Verbindungen |
 | `gesicht.js`, `gesicht.css` | Videochat |
 | `geraete.js` | Webcam und Mikrofon auswählen und merken |

@@ -364,6 +364,9 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     rahme(zeigerMein, FELD.mein, gemeinsam() ? zeiger.eigen : null);
   }
 
+  // Verlauf der angesehenen Karten, siehe angesehen.js
+  const angesehen = Angesehen.baue($('angesehen'), k => { S.lupe = null; $('lupe').hidden = false; $('kartenbild').src = k.img; $('kartenbild').alt = k.name; $('kartenbild').hidden = false; $('suchinfo').textContent = k.name + (probe ? '' : '. Quelle: Scryfall'); $('lupe').scrollIntoView({ block: 'nearest' }); });
+
   /* Pfeile von Karte zu Karte oder Spieler. Jeder Spieler hat seine eigenen, beide sehen alle. */
   const pfeile = { mein: [], gegner: [] }, pfeilbild = Pfeile.bild($('flaeche')); let pfeilNr = 0, vorschau = null, geradeGezogen = false;
   const feldVon = p => p === platz ? FELD.mein : FELD.gegner, sendePfeile = () => { netz?.daten({ t: 'pfeile', l: pfeile.mein }); werkzeug(); };
@@ -397,7 +400,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   }
   const karteVon = z => (z.p === platz ? meineKarten : du?.karten || []).find(k => k.id === z.id);
   const fokus = Fokus.neu({
-    flaeche: $('flaeche'), unter: unterZeiger, frei: e => marken.rechtsklick(e, null, eigeneStelle(e)), vorschau: () => S.vorschau, gegner: () => gegnername(), sende: d => netz?.daten(d), tasten: z => z.p === platz ? marken.kurz(z.id) : 'K Kopie als Token · Gedrückt halten zeigt sie beiden',
+    flaeche: $('flaeche'), unter: unterZeiger, frei: e => marken.rechtsklick(e, null, eigeneStelle(e)), vorschau: () => S.vorschau, gegner: () => gegnername(), sende: d => netz?.daten(d), gesehen: (k, z, beide) => { if (beide || z.p !== platz) angesehen.merke({ name: k.name, img: k.bild }); }, tasten: z => z.p === platz ? marken.kurz(z.id) : 'K Kopie als Token · Gedrückt halten zeigt sie beiden',
     karte: z => { const k = karteVon(z); return k && { ...k, bild: k.name ? k.img : (z.p === platz ? meineFotos : fotos).get(k.id) }; },
     ort: z => { const k = tischsicht() && karteVon(z); return k && (z.p !== platz || gemeinsam()) ? ortAufTisch(z) : null; },
   });
@@ -447,6 +450,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       const x = t.r[0] + u * t.r[2], y = t.r[1] + v * t.r[3];
       if (S.geste === 'zeigen' && (t.z ? Friedhof.istZone(t.z) : du.zonen.some(z => !z.aus && Friedhof.istZone(z) && x >= z.x && y >= z.y && x <= z.x + z.w && y <= z.y + z.h))) return oeffneFriedhof('gegner');
       const treffer = (du.karten || []).filter(k => { const dx = Math.abs(x - k.x) * du.mass.b, dy = Math.abs(y - k.y) * du.mass.h; return dx < (k.getappt ? 44 : 32) && dy < (k.getappt ? 32 : 44); }), k = treffer.reduce((a, q) => !a || q.lage <= a.lage ? q : a, null); // die oberste
+      if (k?.name) angesehen.merke(k);
       if (S.geste === 'zeigen') { // dieselbe Karte oder eine freie Fläche antippen nimmt die Markierung weg
         markiere('gegner', zeiger.gegner && (k ? k.id === zeiger.gegner.id : true) ? null : { x, y, id: k ? k.id : null }); sendeZeiger();
       } else { S.lupe = { sicht: 'gegner', x, y, dreh: S.dreh }; $('lupe').hidden = false; $('kartenbild').hidden = true; $('suchinfo').textContent = '';
@@ -751,7 +755,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     for (const [id, wer, p, dran] of [['schildgegner', 'du', du, !amZug()], ['schildmein', 'ich', ich, amZug()]]) { $(id).replaceChildren(el('span', { textContent: p?.name || 'Gegner' }), ...lebenTeile(wer, p)); $(id).classList.toggle('dran', dran); }
     $('werdran').textContent = !du ? '' : zug.start ? (amZug() ? 'Du beginnst' : `${gegnername()} beginnt`) : amZug() ? 'Du bist am Zug' : `${gegnername()} ist am Zug`;
     $('flaeche').classList.toggle('ichdran', amZug());
-    $('zug').textContent = amZug() ? 'Zug beenden' : `${gegnername()} ist am Zug`; $('zug').disabled = !amZug();
+    $('zug').replaceChildren(...(amZug() ? ['Zug beenden', el('kbd', { textContent: 'Leertaste' })] : [`${gegnername()} ist am Zug`])); $('zug').disabled = !amZug();
     zurueckKnopf(); $('beginnt').hidden = solo || !du || !zug.start; $('beginnt').textContent = amZug() ? `Lieber ${gegnername()} beginnen lassen` : 'Lieber selbst beginnen';
     if (!probe) document.title = du && lage.tisch && amZug() ? '● Du bist am Zug' : 'Tafelrunde';
   }
@@ -776,6 +780,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     davor = { platz: alt.platz, start: alt.start, erster: alt.erster, nr: zug.nr }; clearTimeout(davorUhr); davorUhr = setTimeout(() => { davor = null; zurueckKnopf(); }, 15000); zurueckKnopf();
   }
   $('zug').onclick = beendeZug;
+  Tasten.baue({ aktiv: () => !solo && !S.decks, zugende: () => { if (!du) return; if (amZug()) beendeZug(); else sage(`${gegnername()} ist am Zug`); }, leben: d => { ich.leben += d; melde(); anzeigen(); } });
   $('zugzurueck').onclick = () => { if (davor?.nr === zug.nr) { const { nr, ...z } = davor; gesten?.sperre(); reicheZug({ ...z, zurueck: true }); } davor = null; zurueckKnopf(); };
   $('beginnt').onclick = () => reicheZug({ platz: 3 - zug.platz, start: true, erster: 3 - zug.platz });
 
@@ -820,7 +825,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       const u = k.image_uris?.normal || k.card_faces?.[0]?.image_uris?.normal;
       if (!a.ok || !/^https:\/\/[a-z.]*scryfall\.io\//.test(u || '')) { $('suchinfo').textContent = 'Keine eindeutige Karte gefunden.'; return; }
       const b = $('kartenbild'); b.onload = () => { b.onload = null; b.scrollIntoView({ block: 'end' }); }; // sonst landet eine gezeigte Karte unbemerkt unter dem Bildrand
-      b.src = u; b.alt = k.name; b.hidden = false; $('suchinfo').textContent = `${k.name}. Quelle: Scryfall`; return k.name;
+      b.src = u; b.alt = k.name; b.hidden = false; $('suchinfo').textContent = `${k.name}. Quelle: Scryfall`; angesehen.merke({ name: k.name, img: u }); return k.name;
     } catch { $('suchinfo').textContent = 'Die Kartensuche ist hier gerade nicht erreichbar.'; }
   }
   $('suche').onsubmit = async e => { e.preventDefault(); const n = await zeigeKarte($('kartenname').value); if (n) netz?.daten({ t: 'karte', name: n }); };
@@ -869,7 +874,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     if (!s && warFertig === false && !S.decks && !document.querySelector('dialog[open]') && !ziehen) { S.sicht = 'gegner'; reiter(); } if (s || !S.decks && !document.querySelector('dialog[open]')) warFertig = !s; // Einrichtung geschafft: an den Tisch
     if (stand === hilfeStand) return; hilfeStand = stand; A.hidden = !hilfeAn; $('hilfe').setAttribute('aria-pressed', hilfeAn); planStand = '';
     const zu = knopf('Ausblenden', null, () => { hilfeAn = false; anleitung(); }); zu.className = 'still';
-    if (!s) return A.replaceChildren(el('div', {}, el('b', { textContent: 'Alles bereit' }), el('span', { textContent: solo ? 'Leg deine Karten hin. Unter „Gegnersicht“ siehst du dein Feld so, wie dein Mitspieler es sehen würde.' : 'Oben liegt das Feld deines Mitspielers, unten deins. Zieh mit der Maus von Karte zu Karte, um einen Pfeil zu zeigen.' })), Object.assign(knopf('Los geht’s', null, () => { hilfeAn = false; S.decks = false; S.sicht = 'gegner'; reiter(); anleitung(); }), { className: 'haupt' }));
+    if (!s) return A.replaceChildren(el('div', {}, el('b', { textContent: 'Alles bereit' }), el('span', { textContent: solo ? 'Leg deine Karten hin. Unter „Gegnersicht“ siehst du dein Feld so, wie dein Mitspieler es sehen würde.' : 'Oben liegt das Feld deines Mitspielers, unten deins. Zieh mit der Maus von Karte zu Karte, um einen Pfeil zu zeigen.' })), Object.assign(knopf('Los geht’s', null, () => { hilfeAn = false; S.decks = false; S.sicht = 'gegner'; reiter(); anleitung(); }), { className: 'haupt' }), ...(spielcheck ? [knopf('Vor dem Spiel prüfen', null, () => spielcheck.oeffne())] : []));
     const k = [];
     if (s.tun) k.push(Object.assign(knopf(s.tun[0], null, () => { if (s.ort && (S.sicht !== 'eigen' || S.eigen !== s.ort)) zeige(s.ort); s.tun[1](); }), { className: 'haupt' })); // erst zeigen, dann ausführen
     else k.push(knopf('Zeigen', null, () => zeige(s.ort)));
@@ -881,11 +886,11 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
 
   /* Geräte verbinden */
   // Verzögerung laufend messen. Kommt das Bild zu spät oder steht es, baut das Handy die Übertragung neu auf.
-  let messung = '', spaet = 0, rechenzeit = 0; const sekunden = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
+  let messung = '', bildalter = null, spaet = 0, rechenzeit = 0; const sekunden = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
   if (!probe && !EINGEBETTET) setInterval(async () => {
-    const v = video.eigen, w = lage.kam && lage.handy ? await netz?.messwerte(platz).catch(() => null) : null; if (!w) { if (messung) { messung = ''; status(); } spaet = 0; return; }
+    const v = video.eigen, w = lage.kam && lage.handy ? await netz?.messwerte(platz).catch(() => null) : null; if (!w) { bildalter = null; if (messung) { messung = ''; status(); } spaet = 0; return; }
     const steht = v.zuletzt && !document.hidden ? performance.now() - v.zuletzt : 0, alter = Math.max(v.alter ?? (w.puffer + w.rtt / 2) * 1000, steht > 2000 ? steht : 0);
-    spaet = alter > 1500 ? spaet + 1 : 0; if (spaet >= 4) { spaet = 0; netz.an(platz, 'kamera', { t: 'frisch' }); }
+    bildalter = Number.isFinite(alter) ? alter : null; spaet = alter > 1500 ? spaet + 1 : 0; if (spaet >= 4) { spaet = 0; netz.an(platz, 'kamera', { t: 'frisch' }); }
     messung = `Kamerabild ${sekunden(alter)} alt, ${Math.round(w.fps)} pro Sekunde · Erkennung ${sekunden(rechenzeit)} · ${w.weg === 'Umweg' ? 'Umweg über Server' : 'direkt verbunden'}`; status();
   }, 1000);
   const gesicht = probe || solo ? null : Gesicht.baue({ lies, merke, notiz, fehler: kameraFehler, name: () => du?.name, melde: d => { if (d.an) hoerMerken({ gesicht: true }); netz?.daten(d); },
@@ -902,6 +907,32 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     $('zu').textContent = lage.kam ? 'Weiter' : 'Später verbinden'; $('zu').className = lage.kam ? 'haupt' : ''; $('koppeln').textContent = lage.kam ? 'Kamera ✓' : 'Kamera verbinden';
     $('einladinfo').textContent = lage.tisch ? `✓ ${du?.name || 'Dein Mitspieler'} ist verbunden.` : ''; anleitung();
   };
+  /* Prüfung vor dem Spiel, siehe spielcheck.js */
+  const pruefbild = document.createElement('canvas'), pruefkarte = new Bild(document.createElement('canvas'));
+  function bildhelle() { // nur um ein schwarzes Bild zu bemerken, die Helligkeit der Karten misst messeSchaerfe
+    const v = video.eigen; if (v.readyState < 2) return null; pruefbild.width = 64; pruefbild.height = 36; const c = pruefbild.getContext('2d', { willReadFrequently: true }); c.drawImage(v, 0, 0, 64, 36);
+    const d = c.getImageData(0, 0, 64, 36).data, h = []; for (let i = 0; i < d.length; i += 4) h.push(0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]); return h.sort((a, b) => a - b)[Math.floor(h.length * 0.99)];
+  }
+  function kartengrau(s) { // Karte entzerrt in der Auflösung, in der die Kamera sie sieht
+    const v = video.eigen, H = eckenZuH(ich.ecken), q = s.q.map(([x, y]) => abbilden(H, x / ich.mass.b, y / ich.mass.h)), lang = (a, b) => Math.hypot((a[0] - b[0]) * v.videoWidth, (a[1] - b[1]) * v.videoHeight), breite = (lang(q[0], q[1]) + lang(q[3], q[2])) / 2;
+    const b = Math.round(zahl(breite, 60, 320, 150)), h = Math.round(b * 88 / 63), c = pruefkarte.canvas; c.width = b; c.height = h; pruefkarte.zeichne(v, eckenZuH(q), [{ r: [0, 0, 1, 1], d: [0, 0, b, h] }]);
+    pruefbild.width = b; pruefbild.height = h; const k = pruefbild.getContext('2d', { willReadFrequently: true }); k.drawImage(c, 0, 0); const d = k.getImageData(0, 0, b, h).data, g = new Float32Array(b * h); for (let i = 0; i < g.length; i++) g[i] = 0.3 * d[4 * i] + 0.59 * d[4 * i + 1] + 0.11 * d[4 * i + 2]; return { g, b, h, breite };
+  }
+  async function messeSchaerfe() { // die schärfste Karte zählt: Kartenrücken und verdeckte Karten haben kaum Kanten
+    const l = er.spuren.filter(s => !s.fehlt).sort((a, b) => !!b.name - !!a.name || a.lage - b.lage).slice(0, 5), erst = l.map(kartengrau), nr = video.eigen.nr;
+    for (let i = 0; i < 10 && video.eigen.nr === nr; i++) await new Promise(r => setTimeout(r, 60));
+    const werte = l.flatMap((s, i) => { const z = kartengrau(s), a = erst[i]; return z.b === a.b && z.h === a.h ? [{ ...kantenschaerfe(a.g, z.g, a.b, a.h), breite: a.breite, hell: a.g.slice().sort()[Math.floor(a.g.length * 0.95)] }] : []; }); return werte.sort((a, b) => b.wert * Math.min(1, b.kontrast / 0.03) - a.wert * Math.min(1, a.kontrast / 0.03))[0] || null;
+  }
+  const spielcheck = probe || EINGEBETTET ? null : Spielcheck.baue({
+    allein: solo, messeSchaerfe,
+    kamera: () => { const v = video.eigen, steht = v.zuletzt && !document.hidden ? performance.now() - v.zuletzt : 0; return { da: lage.kam, handy: lage.handy, hell: bildhelle(), b: v.videoWidth, h: v.videoHeight, steht, alter: lage.handy ? bildalter : null }; },
+    schaerfe: () => ({ bereit: er.bereit && (ich.matte || ich.gemessen), karten: er.spuren.filter(s => !s.fehlt).length }),
+    mikrofon: () => ({ strom: ton, fehler: tonFehler }),
+    leute: async () => lage.tisch ? [{ name: gegnername(), platz: 3 - platz, an: duTon, strom: $('stimme').srcObject, gesperrt: duTon === true && !!$('stimme').srcObject && $('stimme').paused, ...await netz.strecke(3 - platz).catch(() => null) }] : [],
+    verbindung: () => ({ server: lage.peer === 'bereit', fehler: lage.fehler, gast: platz === 2 }),
+    knoepfe: { kamera: ['Kamera verbinden', () => $('dialog').showModal(), true], feld: ['Feld anpassen', () => zeige('ecken'), true], mikrofonAn: ['Mikrofon einschalten', () => tonAn()], tonFrei: ['Ton freigeben', () => $('stimme').play().catch(() => { })], einladen: ['Mitspieler einladen', () => $('einladedialog').showModal(), true],
+      geraete: ['Mikrofon wählen', () => { $('geraete').open = true; $('geraete').scrollIntoView({ block: 'center' }); $('tonwahl').focus(); }, true] } });
+  $('pruefung').hidden = !spielcheck; $('pruefung').onclick = () => spielcheck.oeffne();
   async function eigeneKamera(s) { setzeEigen(s); lage.kam = true; netz?.sende('matte', s, w => w.rolle === 'tisch'); status(); }
   if (solo && EINGEBETTET) $('dialog').showModal();
   else if (!probe) {

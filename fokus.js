@@ -3,12 +3,13 @@
 const Fokus = (() => {
   const el = (t, a = {}, ...k) => { const e = Object.assign(document.createElement(t), a); e.append(...k); return e; };
   const HALTEN = 350, WARTEN = 300, ABLAUF = 2600;
+  // gesehen(karte, z, beide): Karte wurde gezeigt oder länger angesehen
   // frei(e): langes Drücken mit dem Finger auf eine freie Stelle
   // flaeche: Spielfläche, unter(e): Karte unter dem Zeiger als { p, id }, karte(z): Bild und Angaben dazu, ort(z): Kasten in der Fläche oder null
-  function neu({ flaeche, unter, karte, ort, sende, vorschau, gegner, tasten, frei }) {
+  function neu({ flaeche, unter, karte, ort, sende, vorschau, gegner, tasten, frei, gesehen }) {
     document.getElementById('fokus')?.remove();
     const gross = el('div', { id: 'fokus', hidden: true }), rahmen = el('div', { className: 'fokusrahmen', hidden: true }); gross.setAttribute('role', 'status'); document.body.append(gross); flaeche.append(rahmen);
-    let maus = null, seit = 0, ueber = null, zuletzt = 0, halte = null, uhr, senden, sein = null, schlucke = false, druck = null, gemalt = '';
+    let maus = null, seit = 0, ueber = null, zuletzt = 0, halte = null, uhr, senden, sein = null, schlucke = false, druck = null, gemalt = '', blick = {};
     const gleich = (a, b) => a && b && a.p === b.p && a.id === b.id;
     const stopp = () => { clearTimeout(uhr); druck = null; if (!halte) return; clearInterval(senden); halte = null; schlucke = true; sende({ t: 'fokus', weg: true }); };
     addEventListener('pointerdown', () => { schlucke = false; }, true);
@@ -33,6 +34,8 @@ const Fokus = (() => {
       const z = halte || (sein && karte(sein) ? sein : null) || nur, k = z && karte(z), beide = z && z !== nur;
       const o = beide ? ort(z) : null; rahmen.hidden = !o; if (o) Object.assign(rahmen.style, { left: o.x - o.b / 2 - 6 + 'px', top: o.y - o.h / 2 - 6 + 'px', width: o.b + 12 + 'px', height: o.h + 12 + 'px' });
       if (!k || dialog && !beide) { gross.hidden = true; gemalt = ''; return; }
+      const schluessel = `${z.p}:${z.id}:${beide}`; if (blick.s !== schluessel) blick = { s: schluessel, seit: jetzt }; // wer nur darüberwischt, hat die Karte nicht angesehen
+      if (!blick.da && k.name && (beide || jetzt - blick.seit > 1000)) { blick.da = true; gesehen(k, z, beide); }
       const wer = z === halte ? 'Du zeigst' : beide ? `${gegner()} zeigt` : '', hinweis = beide ? '' : tasten(z), stand = JSON.stringify([k.id, k.name, k.bild, k.m, k.n, k.wert, wer, hinweis]);
       if (stand !== gemalt) {
         gemalt = stand; gross.className = beide ? 'beide' : '';

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="marken.css">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="tisch.css">
-<link rel="stylesheet" href="decks.css"><link rel="stylesheet" href="nachschlag.css"><link rel="stylesheet" href="wurf.css"><link rel="stylesheet" href="gesicht.css"><link rel="stylesheet" href="gesten.css"><link rel="stylesheet" href="friedhof.css"><script src="wurf.js" defer></script></head><body>
+<link rel="stylesheet" href="decks.css"><link rel="stylesheet" href="nachschlag.css"><link rel="stylesheet" href="wurf.css"><link rel="stylesheet" href="gesicht.css"><link rel="stylesheet" href="gesten.css"><link rel="stylesheet" href="friedhof.css"><link rel="stylesheet" href="spielcheck.css"><script src="wurf.js" defer></script></head><body>
 
 <svg hidden xmlns="http://www.w3.org/2000/svg">
   <symbol id="z-tisch" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 12h18M7 7v2M12 7v2M7 15v2M12 15v2M17 15v2"/></symbol>
@@ -79,10 +79,12 @@
       <label>Mikrofon<select id="tonwahl"></select></label><p id="toninfo" role="status" hidden></p></details>
     <button id="gesichtzeigen" class="still" hidden>Videochat wieder einblenden</button>
     </div>
+    <button id="pruefung" class="still" title="Prüft Kamera, Schärfe, Ton und Verbindung und nennt die Lösung, wenn etwas fehlt">Vor dem Spiel prüfen</button>
     <div class="gruppe" id="partieteil"><button id="partie" class="still">Nächste Partie</button></div>
     <p id="messung" hidden></p>
     <section id="lupe" hidden><canvas width="640" height="640"></canvas>
       <form id="suche"><input id="kartenname" aria-label="Kartenname" placeholder="Kartenname"><button>Karte zeigen</button></form><img id="kartenbild" alt="" hidden><p id="suchinfo" role="status"></p></section>
+    <section id="angesehen" hidden><h3>Zuletzt angesehen</h3></section>
     <ol id="verlauf" aria-label="Verlauf"></ol>
   </aside>
 </main>
@@ -133,7 +135,7 @@
 <audio id="stimme" autoplay></audio>
 
 <script src="vendor/cv.js"></script><script src="vendor/aruco.js"></script><script src="vendor/peerjs.min.js"></script><script src="vendor/qrcode.js"></script>
-<script src="config.js"></script><script src="geo.js"></script><script src="zonenlage.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="wuerfel.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="sicherung.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="geraete.js"></script><script src="gesicht.js"></script><script src="gesten.js"></script><script src="pfeile.js"></script><script src="fokus.js"></script><script src="friedhof.js"></script><script src="app.js"></script>
+<script src="config.js"></script><script src="geo.js"></script><script src="zonenlage.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="wuerfel.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="sicherung.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="geraete.js"></script><script src="gesicht.js"></script><script src="gesten.js"></script><script src="pfeile.js"></script><script src="fokus.js"></script><script src="friedhof.js"></script><script src="tasten.js"></script><script src="angesehen.js"></script><script src="spielcheck.js"></script><script src="app.js"></script>
 <script src="nachschlag.js"></script>
 <script src="marken.js"></script>
 </body></html>
