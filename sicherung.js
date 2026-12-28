@@ -2,7 +2,7 @@
 // Die Datei ist freiwillig. Beim Start wird sie eingelesen, nach jeder Änderung geschrieben. In ihr verschwindet nie ein Deck, das hier nur fehlt.
 const Sicherung = (() => {
   const KANN = 'showSaveFilePicker' in window && 'showOpenFilePicker' in window && window.self === window.top;
-  const TYP = [{ description: 'Papiertisch-Decks', accept: { 'application/json': ['.json'] } }];
+  const TYP = [{ description: 'Tafelrunde-Decks', accept: { 'application/json': ['.json'] } }];
   let griff = null, zustand = 'keine', fehler = '', wann = 0, dauerhaft = false, beiAenderung = () => { }, B = null;
   const db = new Promise((ja, nein) => { const a = indexedDB.open('papiertisch', 1); a.onupgradeneeded = () => a.result.createObjectStore('decks'); a.onsuccess = () => ja(a.result); a.onerror = () => nein(a.error); });
   const idb = async (art, f) => { const d = await db; return new Promise((ja, nein) => { const t = d.transaction('decks', art), a = f(t.objectStore('decks')); t.oncomplete = () => ja(a.result); t.onerror = t.onabort = () => nein(t.error); }); };
@@ -47,7 +47,7 @@ const Sicherung = (() => {
   async function verbinde(g) { griff = g; await merke('griff', g); await abgleich(true); }
   const wahl = async f => { try { return await f(); } catch (e) { if (e.name !== 'AbortError') setze('fehler', `Die Datei ließ sich nicht öffnen (${e.message}).`); return null; } };
   // Neue Datei: Der Speichern-Dialog leert eine vorhandene Datei sofort. Darum ein eigener Name je Tag und für vorhandene Dateien der Weg über „Öffnen“.
-  async function neueDatei() { const t = new Date(), g = await wahl(() => showSaveFilePicker({ suggestedName: `papiertisch-decks-${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}.json`, types: TYP })); if (g) await verbinde(g); return !!g; }
+  async function neueDatei() { const t = new Date(), g = await wahl(() => showSaveFilePicker({ suggestedName: `tafelrunde-decks-${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}.json`, types: TYP })); if (g) await verbinde(g); return !!g; }
   async function vorhandeneDatei() { const g = await wahl(async () => (await showOpenFilePicker({ types: TYP }))[0]); if (g) await verbinde(g); return !!g; }
   async function trenne() { griff = null; await idb('readwrite', s => s.delete('griff')).catch(() => { }); setze('keine'); }
 

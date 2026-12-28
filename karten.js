@@ -21,7 +21,7 @@ function liesDeckliste(text) {
   const aus = new Map(); for (const { name, set, nr } of deckzeilen(text)) aus.set([name.toLowerCase(), set, nr].join('|'), { name, set, nr }); // mehrere Ausgaben derselben Karte bleiben getrennt
   return [...aus.values()].slice(0, 250);
 }
-const seiten = k => (/^(placeholder|missing)$/.test(k.image_status) ? [] : k.image_uris ? [k] : k.card_faces || []).filter(s => BILD_OK.test(s.image_uris?.normal || '')).map(s => ({ name: k.name, img: s.image_uris.normal, klein: s.image_uris.small }));
+const seiten = k => (/^(placeholder|missing)$/.test(k.image_status) ? [] : k.image_uris ? [k] : k.card_faces || []).filter(s => BILD_OK.test(s.image_uris?.normal || '')).map(s => ({ name: k.name, img: s.image_uris.normal, klein: s.image_uris.small, typ: k.type_line }));
 async function sucheKarte(name) {
   let k = await frage('/cards/named?fuzzy=' + encodeURIComponent(name));
   if (!k) k = (await frage('/cards/search?q=' + encodeURIComponent(`lang:any "${name.replace(/"/g, '')}"`)))?.data?.[0]; // auch deutsche Namen
@@ -49,7 +49,7 @@ async function ladeSymbole() {
 }
 async function ladeVorlage(s) {
   const img = new Image(); img.crossOrigin = 'anonymous'; img.src = s.klein; await img.decode();
-  return { name: s.name, img: s.img, m: merkmalAusBild(img) };
+  return { name: s.name, img: s.img, typ: s.typ, m: merkmalAusBild(img) };
 }
 const kennung = k => k.set && k.nr ? { set: k.set, collector_number: k.nr } : /^(Plains|Island|Swamp|Mountain|Forest)$/i.test(k.name) ? { name: k.name, set: 'm21' } : { name: k.name };
 // Lädt erst eine Fassung je Karte, danach im Hintergrund weitere Illustrationen.

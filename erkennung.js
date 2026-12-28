@@ -20,6 +20,15 @@ function aehnlich(a, b, maske) {
   }
   return sum / 3;
 }
+// Ähnlichkeit weniger Felder zweier Aufnahmen vom selben Tisch. Hier zählt auch die Farbe selbst, denn das Licht ist dasselbe.
+function streifenGleich(a, b, maske) {
+  let n = 0, d = 0, ab = 0, aa = 0, bb = 0; for (let i = 0; i < ZELLEN; i++) n += maske[i]; if (n < 30) return -1;
+  for (let k = 0; k < 3; k++) {
+    let ma = 0, mb = 0; for (let i = 0; i < ZELLEN; i++) if (maske[i]) { ma += a[i * 3 + k]; mb += b[i * 3 + k]; } ma /= n; mb /= n; d += Math.abs(ma - mb) / 3;
+    for (let i = 0; i < ZELLEN; i++) if (maske[i]) { const x = a[i * 3 + k] - ma, y = b[i * 3 + k] - mb; ab += x * y; aa += x * x; bb += y * y; }
+  }
+  return ab / Math.sqrt(aa * bb + 1) - d / 90;
+}
 // Jedes Farbfeld nur mit seiner Umgebung vergleichen: Glanz und Schatten ändern Flächen, aber kaum die Zeichnung darin.
 function lokal(m) {
   const { b, h } = RASTER, R = 2, o = new Float32Array(ZELLEN * 3);
@@ -303,6 +312,81 @@ class Erkenner {
     }
     return T.map(([x, y, wi, g]) => viereck(x, y, wi, KARTE.b * g, KARTE.h * g));
   }
+  // Oberste, ganz sichtbare Karte in einer Gruppe überlappender Karten.
+  oberste(fl, frei, belegt) {
+    let best = null; const anteile = this.anteil ? [this.anteil] : ANTEILE, lagen = this.eckLagen(fl).filter(l => { const [x, y] = mitteVon(l), w = winkelVon(l); return this.merkmal(l, frei).sicht > 0.84 && !belegt.some(s => Math.hypot(s.x - x, s.y - y) < 6 && Math.abs(Math.sin(s.w - w)) < 0.3); });
+    for (const l of lagen) for (const a of anteile) { const t = this.bestimme(l, null, a); if (this.sicher(t) && (!best || t.p > best.p)) best = t; }
+    if (!best || best.p < 0.8) for (const l of lagen) { const t = this.bestimmeLand(l); if (t && (!best || t.p > best.p)) best = { ...t, q: t.q.map(([x, y]) => [x + t.dx, y + t.dy]) }; }
+    if (!best || best.land) return best;
+    // Lage genau einpassen, davon hängen die Karten darunter ab
+    const wert = q => aehnlich(lokal(this.merkmal(q, null, best.anteil).m), best.v.l ||= lokal(best.v.m)); best.p = wert(best.q);
+    for (const z of [2, 1, 0.6]) for (let mal = 0; mal < 3; mal++) { const [mx, my] = mitteVon(best.q), alt = best.q; let q0 = null; for (const [dx, dy, dw] of [[z, 0, 0], [-z, 0, 0], [0, z, 0], [0, -z, 0], [0, 0, z / 80], [0, 0, -z / 80]]) { const c = Math.cos(dw), s = Math.sin(dw), q = alt.map(([x, y]) => [mx + dx + (x - mx) * c - (y - my) * s, my + dy + (x - mx) * s + (y - my) * c]), p = wert(q); if (p > best.p + 0.002) { best.p = p; q0 = q; } } if (!q0) break; best.q = q0; }
+    return best;
+  }
+  // Was ragt unter einer ganz sichtbaren Karte hervor? Aufgefächerte Karten zeigen je einen Streifen mit demselben Kartenrand.
+  // Liefert ihre Lagen, die nächste zuerst.
+  faecher(T, m) {
+    const { w, h, W, H, f, px } = this, mm = 2 / f, O = T[0], b = abstandVon(T[0], T[1]), t = abstandVon(T[0], T[3]), wi = winkelVon(T), c = Math.cos(wi), s = Math.sin(wi), an = (u, v) => [O[0] + u * c - v * s, O[1] + u * s + v * c];
+    const da = (u, v) => { const [x, y] = an(u, v), X = Math.floor(x / mm), Y = Math.floor(y / mm); return X >= 0 && Y >= 0 && X < w && Y < h && m[Y * w + X]; };
+    // Je Seite: wie weit reicht die Kartenfläche über den Rand der oberen Karte hinaus?
+    const seiten = [['x', -1], ['x', 1], ['y', -1], ['y', 1]].map(([achse, r]) => {
+      const quer = achse === 'x' ? t : b, tief = achse === 'x' ? b : t, l = []; for (let q = 4; q < quer - 3; q += 3) { let d = 1.5, luecke = 0, ende = 0; for (; d < tief + 60; d += 1) { const a = r < 0 ? -d : tief + d; if (achse === 'x' ? da(a, q) : da(q, a)) { ende = d; luecke = 0; } else if (++luecke > 2) break; } l.push(ende); }
+      const lang = l.filter(d => d > 4.5); if (lang.length < l.length * 0.5) return { achse, r, weit: 0 };
+      lang.sort((x, y) => x - y); return { achse, r, weit: lang[lang.length >> 1] + 0.5, l };
+    });
+    const wahl = a => seiten.filter(z => z.achse === a).sort((x, y) => y.weit - x.weit)[0], X = wahl('x'), Y = wahl('y'), haupt = X.weit > Y.weit ? X : Y, neben = haupt === X ? Y : X; if (haupt.weit < 5) return [];
+    const laengs = haupt.achse === 'x', quer = laengs ? t : b, tief = laengs ? b : t, r = haupt.r, grenze = haupt.weit;
+    // Farbverlauf quer durch die Streifen, gemittelt entlang der Kante. n: Abstand nach außen (negativ: in der oberen Karte), k: Neigung
+    const farbe = (n, q, k) => { const a = n + k * (q - quer / 2), e = r < 0 ? -a : tief + a, [x, y] = laengs ? an(e, q) : an(q, e), i = (Math.min(H - 1, Math.max(0, Math.round(y * f))) * W + Math.min(W - 1, Math.max(0, Math.round(x * f)))) * 4; return [px[i], px[i + 1], px[i + 2]]; };
+    const v0 = neben.weit && neben.r > 0 ? neben.weit : 4, v1 = quer - (neben.weit && neben.r < 0 ? neben.weit : 4), TIEFE = 5, S = 0.5, zeile = (n, k) => { const z = [0, 0, 0]; let a = 0; for (let q = v0; q < v1; q += 2) { const p = farbe(n, q, k); a++; for (let i = 0; i < 3; i++) z[i] += p[i]; } return z.map(e => e / a); };
+    const muster = []; for (let i = 0; i <= TIEFE / S; i++) muster.push(zeile(-i * S, 0));
+    const gleich = (n, k) => { let g = 0, sa = 0, sb = 0, sab = 0; const A = muster, B = A.map((_, i) => zeile(n - i * S, k)); for (let q = 0; q < 3; q++) { const ma = A.reduce((x, y) => x + y[q], 0) / A.length, mb = B.reduce((x, y) => x + y[q], 0) / A.length; for (let i = 0; i < A.length; i++) { const x = A[i][q] - ma, y = B[i][q] - mb; sab += x * y; sa += x * x; sb += y * y; } g += (ma - mb) ** 2; } return sab / Math.sqrt(sa * sb + 1) * Math.min(1, Math.sqrt((sb + 1) / (sa + 1)) * 2); };
+    const kand = []; for (let n = 5; n < grenze - 4; n += S) { let best = [-1, 0]; for (const k of [0, 0.02, -0.02, 0.04, -0.04, 0.06, -0.06]) { const g = gleich(n, k); if (g > best[0]) best = [g, k]; } kand.push([best[0], n, best[1]]); }
+    this.verlauf = kand;
+    const kanten = [[1, grenze, 0]]; for (const k of kand.slice().sort((x, y) => y[0] - x[0])) { if (k[0] < 0.72) break; if (kanten.every(a => Math.abs(a[1] - k[1]) >= 7)) kanten.push(k); else if (kanten[0].length === 3 && grenze - k[1] < 4.5 && !kanten[0].genau) { kanten[0] = [1, k[1], k[2]]; kanten[0].genau = true; } }
+    // Neigung der untersten Karte am Umriss messen
+    if (!kanten[0].genau) { const p = []; haupt.l.forEach((d, i) => { if (Math.abs(d + 0.5 - grenze) < 7) p.push([4 + i * 3 - quer / 2, d + 0.5]); }); if (p.length > 8) { const mx = p.reduce((a, q) => a + q[0], 0) / p.length, my = p.reduce((a, q) => a + q[1], 0) / p.length, k = p.reduce((a, q) => a + (q[0] - mx) * (q[1] - my), 0) / p.reduce((a, q) => a + (q[0] - mx) ** 2, 1); if (Math.abs(k) < 0.09) { kanten[0][1] = my - k * mx; kanten[0][2] = k; } } }
+    return kanten.sort((x, y) => x[1] - y[1]).map(([, n, k]) => {
+      const g = neben.weit ? neben.weit * n / grenze * neben.r : 0, d = n * r, dreh = Math.atan(k) * (laengs ? (r < 0 ? 1 : -1) : (r < 0 ? -1 : 1)), [mx, my] = laengs ? an(b / 2 + d, t / 2 + g) : an(b / 2 + g, t / 2 + d);
+      return viereck(mx, my, wi + dreh, b, t);
+    });
+  }
+  // Name eines schmalen Streifens: sichtbare Felder mit den Karten des Decks vergleichen. Die Farbe des Lichts kommt von der Karte darüber.
+  bestimmeStreifen(q, frei, oben, nurLand = false) {
+    const a = this.anteil || oben?.anteil || 0.94, zaehle = e => { let n = 0; for (let i = 0; i < ZELLEN; i++) n += e.maske[i]; return n; }; if (zaehle(this.merkmal(q, frei, a)) < 12) return null;
+    let licht = [1, 1, 1]; if (oben) { const o = this.merkmal(oben.q, null, a).m; licht = [0, 1, 2].map(k => { const v = []; for (let i = k; i < ZELLEN * 3; i += 6) if (oben.v.m[i] > 25) v.push((o[i] + 4) / (oben.v.m[i] + 4)); v.sort((x, y) => x - y); return v[v.length >> 1] || 1; }); }
+    const kand = this.vorlagen.concat(Object.values(this.laender).filter(l => l.m && !this.vorlagen.some(v => v.name === l.name))), best = new Map();
+    // Der Umriss sitzt auf ein bis zwei Millimeter genau: beste Lage in der Nähe nehmen
+    for (const dx of [0, 1.8, -1.8]) for (const dy of [0, 1.8, -1.8]) { const e = this.merkmal(q.map(([x, y]) => [x + dx, y + dy]), frei, a), zahl = zaehle(e); if (zahl < 10) continue; for (const v of kand) {
+      if (nurLand && !LAND.test(v.name)) continue; let d = 0, sab = 0, sa = 0, sb = 0; for (let k = 0; k < 3; k++) { let ma = 0, mb = 0; for (let i = 0; i < ZELLEN; i++) if (e.maske[i]) { ma += e.m[i * 3 + k] / licht[k]; mb += v.m[i * 3 + k]; } ma /= zahl; mb /= zahl; d += Math.abs(ma - mb) / 3; for (let i = 0; i < ZELLEN; i++) if (e.maske[i]) { const x = e.m[i * 3 + k] / licht[k] - ma, y = v.m[i * 3 + k] - mb; sab += x * y; sa += x * x; sb += y * y; } }
+      const p = sab / Math.sqrt(sa * sb + 1) - d / 90; if (!(best.get(v.name)?.p > p)) best.set(v.name, { v, p, q, anteil: a, sicht: zahl / ZELLEN });
+    } }
+    const l = [...best.values()].sort((x, y) => y.p - x.p); return l[0] && { ...l[0], abstand: l[0].p - (l[1]?.p ?? 0), zweiter: l[1]?.v.name };
+  }
+  // Reicht der Vorsprung im ganzen Deck nicht, unter den Standardländern entscheiden: unter einem Land liegt fast immer ein Land.
+  streifenName(q, frei, oben) {
+    // Gleiche Länder liegen oft beieinander: zuerst mit denen vergleichen, die offen auf dem Tisch liegen, auch wenn diese Ausgabe nicht im Deck steht
+    if (oben && LAND.test(oben.v.name)) {
+      const best = new Map(), offene = [{ v: oben.v, q: oben.q }, ...this.spuren.filter(s => s.frei && !s.fehlt && LAND.test(s.name || '')).map(s => ({ v: { name: s.name, img: s.img }, q: s.q }))].map(o => ({ v: o.v, m: this.merkmal(o.q).m }));
+      let mitte = [0, 0], hoch = 0; const sieh = (dx, dy) => { let besser = false; for (const lage of [q, kopfueber(q)]) { const e = this.merkmal(lage.map(([x, y]) => [x + dx, y + dy]), frei); for (const o of offene) { const p = streifenGleich(e.m, o.m, e.maske), alt = best.get(o.v.name); if (alt && alt.p >= p) continue; if (p > Math.max(...[...best.values()].map(a => a.p), -1)) { besser = true; let v = RASTER.h, b = 0; for (let i = 0; i < ZELLEN; i++) if (e.maske[i]) { const z = (i / RASTER.b) | 0; v = Math.min(v, z); b = Math.max(b, z); } hoch = b - v; } best.set(o.v.name, { v: o.v, p }); } } if (besser) mitte = [dx, dy]; };
+      for (const weite of [1.6, 0.8, 0.4]) { const [x, y] = mitte; for (const dx of [0, weite, -weite]) for (const dy of [0, weite, -weite]) sieh(x + dx, y + dy); }
+      // Ein Streifen über die ganze Höhe zeigt Bild und Textfeld. Unten am Rand sehen sich alle Länder ähnlich, dort muss es genauer passen.
+      const [a, b] = [...best.values()].sort((x, y) => y.p - x.p); if (a && a.p > (hoch > RASTER.h * 0.7 ? 0.9 : 0.94) && a.p - (b?.p ?? 0) > 0.1) return a;
+    }
+    const t = this.bestimmeStreifen(q, frei, oben); if (!t || t.p < 0.78) return null; if (t.abstand > 0.06) return { v: t.v, p: t.p };
+    if (!oben || !LAND.test(oben.v.name)) return null;
+    const l = this.bestimmeStreifen(q, frei, oben, true); return l && l.p > t.p - 0.05 && l.abstand > 0.085 ? { v: l.v, p: l.p, vermutet: true } : null;
+  }
+  // Überdeckte Karten behalten: Der noch sichtbare Streifen muss aussehen wie vorher. decken: Vierecke der Karten darüber.
+  streifenBleibt(s, m, decken) {
+    const e = this.merkmal(s.q, m), T = eckenZuH(s.q), D = decken.map(q => homographie(q, EINHEIT)), z = new Uint8Array(ZELLEN); let n = 0, gut = 0, voll = 0;
+    const g = [0, 1, 2].map(c => { const v = []; for (let i = 0; i < ZELLEN; i++) if (s.m[i * 3 + c] > 20) { const [x, y] = abbilden(T, (i % RASTER.b + 0.5) / RASTER.b, (((i / RASTER.b) | 0) + 0.5) / RASTER.h); if (!D.some(d => { const [a, b] = abbilden(d, x, y); return a > -0.02 && b > -0.02 && a < 1.02 && b < 1.02; })) v.push(e.m[i * 3 + c] / s.m[i * 3 + c]); } v.sort((a, b) => a - b); return Math.min(2, Math.max(0.5, v[v.length >> 1] || 1)); });
+    for (let i = 0; i < ZELLEN; i++) {
+      const [x, y] = abbilden(T, (i % RASTER.b + 0.5) / RASTER.b, (((i / RASTER.b) | 0) + 0.5) / RASTER.h); if (D.some(d => { const [a, b] = abbilden(d, x, y); return a > -0.02 && b > -0.02 && a < 1.02 && b < 1.02; })) continue;
+      n++; if (!e.maske[i]) continue; voll++; if ([0, 1, 2].every(c => Math.abs(e.m[i * 3 + c] - s.m[i * 3 + c] * g[c]) < 32)) { gut++; z[i] = 1; }
+    }
+    if (n < 20 || voll <= n * 0.75) return null; return gut > n * 0.5 ? z : gut < n * 0.45 ? false : null; // false: dort liegt sicher etwas anderes
+  }
   // Farbfelder einer gedachten Karte im Viereck q; optional nur Flächen aus der Maske. a: Anteil der Karte am Umriss.
   merkmal(q, frei, a = 1) {
     const m = new Uint8Array(ZELLEN * 3), maske = frei && new Uint8Array(ZELLEN), { f, W, H, px } = this, T = eckenZuH(q); let sicht = 0;
@@ -338,6 +422,11 @@ class Erkenner {
     return top[0] && { ...top[0], anteil: a, abstand: top[0].p - (top[1]?.p ?? 0) };
   }
   // Frei liegende Karte: Hüllenrand mitprüfen. Gleiche Hüllen im Deck: der gefundene Anteil gilt danach zuerst.
+  // Liegt genau auf der Karte jetzt eine andere, wie auf dem Friedhof? Rahmen und Textfeld ähneln sich, das sieht sonst wie halb verdeckt aus.
+  ersetzt(s) {
+    if (s.verdeckt || !this.vorlagen.length || (s.teils = (s.teils || 0) + 1) > 6 && s.teils % 8) return false;
+    const t = this.bestimme(s.q, null, this.anteil || 0.94); return !!t && t.v.name !== s.name && t.p > 0.68 && t.abstand > 0.2;
+  }
   bestimmeFrei(q) {
     let best = null; const klein = abstandVon(q[0], q[1]) < 60 ? [1.07] : []; // schwarzer Kartenrand auf dunklem Tisch: Umriss ist zu klein
     for (const a of [...new Set([...(this.anteil ? [this.anteil] : []), ...ANTEILE, ...klein])]) {
@@ -382,7 +471,7 @@ class Erkenner {
     const klar = b.p > (blass ? 0.82 : fremd ? 0.76 : 0.7) && b.p - z.p > (blass ? 0.2 : fremd ? 0.18 : 0.12);
     // Totenkopf und Baum sind sich ähnlich: passt ein Symbol fast vollkommen, genügt ein kleinerer Vorsprung
     const genau = !blass && b.p > 0.84 && b.p - z.p > 0.04 && 1 - b.p < 0.65 * (1 - z.p);
-    return v && (klar || genau) ? { v, q: b.q, p: Math.max(0.82, b.p), abstand: 0.2, sicht: 1, anteil: b.a, land: true } : null;
+    return v && (klar || genau) ? { v, q: b.q, p: Math.max(0.82, b.p), abstand: 0.2, sicht: 1, anteil: b.a, dx: b.dx, dy: b.dy, land: true } : null;
   }
   // Teilweise verdeckte Karten müssen deutlicher passen als frei liegende.
   sicher(t) { return !!t && (t.sicht < 0.9 ? t.p > 0.68 && t.abstand > 0.2 : t.p > 0.63 && t.abstand > 0.17 || t.p > 0.8 && t.abstand > 0.1); }
@@ -446,17 +535,39 @@ class Erkenner {
     this.gestoert = 0;
 
     // 1. Bekannte Karten, die noch daliegen, behalten ihren Namen
-    const bleibt = [], weg = [], offen = m.slice();
+    const bleibt = [], weg = [], halb = [], neu = []; let offen = m.slice(), fremd = null;
+    // Gleiche Länder sehen auch versetzt ähnlich aus. Ragt neben einem Land etwas Unbekanntes hervor, kann es unter einer neuen Karte liegen.
+    const daneben = s => { if (!fremd) { fremd = m.slice(); for (const a of this.spuren) if (!a.fehlt) this.raeume(fremd, a.q, 3); } return this.merkmal(viereck(s.x, s.y, s.w, abstandVon(s.q[0], s.q[1]) + 24, abstandVon(s.q[0], s.q[3]) + 24), fremd).sicht > 0.05; };
     for (const s of this.spuren.slice().sort((a, b) => b.ebene - a.ebene)) { // oberste zuerst
       if (bewegt(s.q)) { bleibt.push(s); this.raeume(offen, s.q, 3); continue; }
-      const l = this.liegt(s, m);
+      const l = this.liegt(s, m); s.da = l.anteil;
       if (l.anteil < 0.72 && s.name && !s.verdeckt) {
         // Frei sichtbar, nur anders beleuchtet? Sonst: an Ort und Stelle gedreht, also getappt oder enttappt?
         const p = aehnlich(l.m, s.m, s.zellen); if (p > 0.92) l.anteil = 1, l.zellen = null;
         else { const d = this.gedreht(s, p, bleibt); if (d) { this.setze(s, d); s.fehlt = 0; s.frei = true; this.raeume(offen, s.q, 3); bleibt.push(s); continue; } }
       }
-      if (l.anteil >= 0.72) { s.fehlt = 0; for (let i = 0; i < ZELLEN; i++) if (!l.zellen || l.zellen[i]) for (let c = i * 3; c < i * 3 + 3; c++) s.m[c] = l.m[c]; this.raeume(offen, s.q, 3); s.frei = true; bleibt.push(s); }
-      else if (l.anteil >= 0.22 && s.name && l.sicht > 0.3) { s.fehlt = 0; this.raeume(offen, s.q, 2, l.zellen); s.frei = false; bleibt.push(s); }
+      if (l.anteil >= 0.72 && (l.anteil > 0.92 || !LAND.test(s.name || '') || !this.vorlagen.length || !daneben(s))) { s.fehlt = 0; s.teils = 0; for (let i = 0; i < ZELLEN; i++) if (!l.zellen || l.zellen[i]) for (let c = i * 3; c < i * 3 + 3; c++) s.m[c] = l.m[c]; this.raeume(offen, s.q, 3); s.frei = !s.streifen || l.anteil > 0.9 && !this.spuren.some(a => a !== s && a.ebene > s.ebene && !a.fehlt && Math.hypot(a.x - s.x, a.y - s.y) < 60); if (s.frei) s.streifen = false; bleibt.push(s); }
+      else halb.push([s, l]);
+    }
+    // Liegt etwas Neues auf einer bekannten Karte? Erst die oberste Karte der Gruppe suchen, dann prüfen, was von den unteren noch herausschaut.
+    if (halb.some(([s]) => s.name) && this.vorlagen.length) {
+      const frei = m.slice(); for (const s of bleibt) if (s.frei) this.raeume(frei, s.q, 1); const { marke, liste } = this.flecken(this.kern(frei));
+      for (const fl of liste) {
+        const da = halb.filter(([s]) => { const T = eckenZuH(s.q); let n = 0; for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const v of [0.1, 0.3, 0.5, 0.7, 0.9]) { const [x, y] = abbilden(T, u, v), X = Math.round(x / mm), Y = Math.round(y / mm); if (X >= 0 && Y >= 0 && X < w && Y < h && marke[Y * w + X] === fl.nr) n++; } return n > 12; }); if (!da.length || fl.n * mm * mm < 5000) continue;
+        const teil = new Uint8Array(m.length); for (let i = 0; i < m.length; i++) if (marke[i] === fl.nr) teil[i] = 1;
+        const t = this.oberste(fl, teil, bleibt.filter(s => s.frei)); if (t && !bewegt(t.q)) { neu.push({ q: t.q, t, frei: true }); this.raeume(offen, t.q, 3); }
+      }
+    }
+    for (const [s, l] of halb.sort((a, b) => b[0].ebene - a[0].ebene)) {
+      // Schaut an der Stelle der Tisch hervor und gehört der Rest einer anderen Karte, ist diese hier weg
+      const leer = (s, l) => { if (l.sicht > 0.75) return false; const ohne = m.slice(); for (const a of bleibt) if ((a.frei || a.da > 0.9) && !a.fehlt) this.raeume(ohne, a.q, 2); return this.merkmal(s.q, ohne).sicht < 0.08; };
+      const weit = n => { const [x, y] = mitteVon(n.q); return Math.hypot(x - s.x, y - s.y); };
+      if (l.anteil >= 0.72 && !neu.some(n => weit(n) >= 5 && weit(n) < 60)) { for (const n of neu.slice()) if (weit(n) < 5) neu.splice(neu.indexOf(n), 1); s.fehlt = 0; s.teils = 0; s.frei = !s.streifen; this.raeume(offen, s.q, 3); bleibt.push(s); continue; }
+      const decken = [...neu.map(n => n.q), ...bleibt.filter(a => a.ebene > s.ebene && Math.hypot(a.x - s.x, a.y - s.y) < 120).map(a => a.q)], z = (s.name || s.streifen) && decken.length ? this.streifenBleibt(s, m, decken) : null;
+      if (z !== false) s.falsch = 0;
+      if (z) { s.fehlt = 0; this.raeume(offen, s.q, 2); s.frei = false; s.streifen = true; bleibt.push(s); }
+      else if (z === false && s.streifen && (s.falsch = (s.falsch || 0) + 1) > 3) this.fort.push(Object.assign(s, { seit: Date.now() })); // die Karte wurde unter den anderen weggezogen
+      else if (l.anteil >= 0.22 && s.name && l.sicht > 0.3 && !leer(s, l) && !this.ersetzt(s) && !neu.some(n => Math.hypot(mitteVon(n.q)[0] - s.x, mitteVon(n.q)[1] - s.y) < 60)) { s.fehlt = 0; this.raeume(offen, s.q, 2, l.zellen); s.frei = false; bleibt.push(s); }
       else weg.push(s);
     }
     for (const s of bleibt) if (s.umriss) this.raeume(offen, s.umriss, 4);
@@ -467,12 +578,46 @@ class Erkenner {
       if (l.anteil >= 0.5) { this.fort.splice(this.fort.indexOf(s), 1); s.fehlt = 0; s.frei = l.anteil >= 0.72; this.raeume(offen, s.q, s.frei ? 3 : 2, s.frei ? null : l.zellen); bleibt.push(s); }
     }
     // 2. Neue Flecken: einzelne Karten oder überlappende Karten
-    const neu = [], rest = []; { const { marke, liste } = this.flecken(offen); for (const fl of liste) { const form = fl.n * mm * mm > 2500 && this.kartenform(fl), nah = form && [[fl.x0, fl.y0], [fl.x1, fl.y0], [fl.x1, fl.y1], [fl.x0, fl.y1]].map(([x, y]) => [x * mm, y * mm]); if (!form) continue; if (!bewegt(nah)) neu.push({ q: form.q, frei: true }); for (let i = 0; i < offen.length; i++) if (marke[i] === fl.nr) offen[i] = 0; } }
+    const rest = [], unter = [], ahnungen = [];
+    // Ragt neben einer bekannten Karte ein Streifen hervor, liegen darunter weitere Karten
+    const faechern = T => {
+      const l = this.faecher(T.q, m), da = [...bleibt, ...weg.filter(s => s.name)], decken = [T.q], frei = m.slice(); this.raeume(frei, T.q, 1); let n = 0;
+      for (const s of bleibt) if (s !== T.s && s.ebene > (T.s?.ebene ?? 1e9)) { this.raeume(frei, s.q, 1); decken.push(s.q); }
+      // Was zu einer Karte daneben gehört, ist kein Streifen dieses Stapels. Bekannte Karten weiter unten im Stapel verdecken dagegen nichts.
+      const nebenan = frei.slice(); for (const s of bleibt) if (s !== T.s && !l.some(q => Math.hypot(s.x - mitteVon(q)[0], s.y - mitteVon(q)[1]) < 9)) this.raeume(nebenan, s.q, 2); for (const n of neu) if (n.q !== T.q) this.raeume(nebenan, n.q, 3);
+      for (let i = 0; i < l.length; i++) {
+        const q = l[i], [x, y] = mitteVon(q), bekannt = da.find(s => s !== T.s && Math.hypot(s.x - x, s.y - y) < 9 && Math.abs(Math.sin(s.w - winkelVon(q))) < 0.3) || [...neu, ...unter].find(a => Math.hypot(mitteVon(a.q)[0] - x, mitteVon(a.q)[1] - y) < 9);
+        if (!bekannt && !bewegt(q)) {
+          const e = this.merkmal(q, nebenan), sicht = this.merkmal(q, frei).sicht; if (sicht > 0.045 && e.sicht > sicht * 0.5) { const t = this.streifenName(q, frei, T.t); if (!t && !LAND.test(T.t?.v.name || '')) continue; if (!t && da.some(s => s !== T.s && Math.hypot(s.x - x, s.y - y) < 16)) continue;
+            // Eine Linie auf der Karte dahinter, etwa der Titelbalken, kann wie ein Kartenrand aussehen. Passt die nächste Karte ohne diesen Streifen, gibt es ihn nicht.
+            if (!t && T.t && l[i + 1] && (this.bestimmeStreifen(q, frei, T.t)?.p ?? 0) < 0.7 && (this.bestimmeStreifen(l[i + 1], frei, T.t)?.p ?? 0) > 0.8) { l.splice(i--, 1); continue; }
+            // Ein Arm am Kartenrand sieht kurz ähnlich aus: erst glauben, wenn der Streifen mehrere Durchgänge bleibt
+            const ahnung = (this.ahnung || []).find(a => Math.hypot(a.x - x, a.y - y) < 4), mal = (ahnung?.mal || 0) + 1; ahnungen.push({ x, y, mal });
+            if (!T.s) n++; if (mal >= (!t ? 4 : T.s ? 2 : 1)) { unter.push({ q, streifen: frei.slice(), name: t, unter: T }); n++; } }
+        }
+        this.raeume(frei, q, 1); this.raeume(nebenan, q, 1);
+      }
+      for (const q of l) this.raeume(offen, q, 3); return n;
+    };
+    if (this.vorlagen.length) for (const s of bleibt.slice()) {
+      if (s.fehlt || !s.frei || s.umriss || s.verdeckt || !s.name || bewegt(s.q)) continue;
+      const um = viereck(s.x, s.y, s.w, abstandVon(s.q[0], s.q[1]) + 24, abstandVon(s.q[0], s.q[3]) + 24), e = this.merkmal(um, offen); if (e.sicht < 0.03) continue;
+      const v = this.vorlagen.find(v => v.name === s.name && v.img === s.img) || this.vorlagen.find(v => v.name === s.name) || this.laender[s.name]; faechern({ q: s.q, s, t: v?.m ? { v, q: s.q, anteil: this.anteil || 0.94 } : null });
+    }
+    for (const n of neu.slice()) faechern({ q: n.q, t: n.t });
+    // Eine Fläche, die größer ist als eine Karte, ist oft ein kleiner Stapel
+    const alsStapel = (fl, marke, form) => {
+      if (!this.vorlagen.length || abstandVon(form.q[0], form.q[1]) < 69 && abstandVon(form.q[1], form.q[2]) < 93.5) return false;
+      const teil = new Uint8Array(m.length); for (let i = 0; i < m.length; i++) if (marke[i] === fl.nr) teil[i] = 1; const t = this.oberste(fl, teil, bleibt); if (!t || bewegt(t.q)) return false;
+      const ganz = this.bestimmeFrei(form.q); if (this.sicher(ganz) && ganz.p > t.p - 0.1) return false; // nur eine Karte, die etwas größer gemessen wurde
+      const n = { q: t.q, t, frei: true }; if (!faechern(n)) return false; neu.push(n); this.raeume(offen, t.q, 3); return true;
+    }; { const { marke, liste } = this.flecken(offen); for (const fl of liste) { const form = fl.n * mm * mm > 2500 && this.kartenform(fl), nah = form && [[fl.x0, fl.y0], [fl.x1, fl.y0], [fl.x1, fl.y1], [fl.x0, fl.y1]].map(([x, y]) => [x * mm, y * mm]); if (!form) continue; if (!bewegt(nah) && alsStapel(fl, marke, form)) continue; if (!bewegt(nah)) neu.push({ q: form.q, frei: true }); for (let i = 0; i < offen.length; i++) if (marke[i] === fl.nr) offen[i] = 0; } }
     const { marke, liste } = this.flecken(this.kern(offen));
     for (const fl of liste) {
       if (fl.n * mm * mm < 900) continue;
       const kasten = [[fl.x0, fl.y0], [fl.x1, fl.y0], [fl.x1, fl.y1], [fl.x0, fl.y1]].map(([x, y]) => [x * mm, y * mm]); if (bewegt(kasten)) continue;
-      const form = this.kartenform(fl); if (form) { neu.push({ q: form.q, frei: true }); continue; }
+      const form = this.kartenform(fl); if (form) { if (!alsStapel(fl, marke, form)) neu.push({ q: form.q, frei: true }); continue; }
+      if (this.vorlagen.length && fl.n * mm * mm > 5000) { const teil = new Uint8Array(m.length); for (let i = 0; i < m.length; i++) if (marke[i] === fl.nr) teil[i] = 1; const t = this.oberste(fl, teil, bleibt), vorher = unter.length; if (t && !bewegt(t.q)) { const n = { q: t.q, t, frei: true }; if (faechern(n)) { neu.push(n); this.raeume(offen, t.q, 3); let frei = 0; for (let y = fl.y0; y <= fl.y1; y++) for (let x = fl.x0; x <= fl.x1; x++) frei += marke[y * w + x] === fl.nr && offen[y * w + x]; if (frei * mm * mm < 900) continue; for (let i = 0; i < m.length; i++) if (marke[i] === fl.nr && !offen[i]) marke[i] = 0; } else unter.length = vorher; } }
       if (fl.n * mm * mm < 2500 && !this.vorlagen.length) continue;
       // Schon mehrfach vergeblich untersucht: nur noch jeden vierten Durchgang erneut versuchen
       const alt = this.restAlt.filter(a => a.n >= 3 && a.r[0] >= kasten[0][0] - 6 && a.r[1] >= kasten[0][1] - 6 && a.r[0] + a.r[2] <= kasten[2][0] + 6 && a.r[1] + a.r[3] <= kasten[2][1] + 6);
@@ -499,14 +644,16 @@ class Erkenner {
       neu.push(...stapel.reverse()); // unterste zuerst
       for (const q of this.flecken(frei).liste) if (q.n * mm * mm > 1500) { const form = this.kartenform(q, true); const st = !form && this.stapelIn(q, frei); if (form) neu.push({ q: form.q, frei: true }); else if (st) neu.push({ ...st, frei: true }); else rest.push([q.x0 * mm, q.y0 * mm, (q.x1 - q.x0 + 1) * mm, (q.y1 - q.y0 + 1) * mm]); }
     }
-    return this.verfolge(bleibt, weg, neu, rest, m);
+    this.ahnung = ahnungen;
+    return this.verfolge(bleibt, weg, neu, rest, m, unter);
   }
   // Wurde eine Karte halb verdeckt gefunden, sitzt ihr Umriss nur ungefähr. Liegt sie später frei, gilt der echte Umriss.
   nachmessen(karten, m, bewegt, offen) {
     const mm = 2 / this.f, frei = karten.filter(s => (s.frei || s.name) && !s.umriss && !s.verdeckt && !bewegt(s.q)); if (!frei.length) return;
     for (const fl of this.flecken(m).liste) {
       const x = (fl.x0 + fl.x1) / 2 * mm, y = (fl.y0 + fl.y1) / 2 * mm, da = frei.filter(s => Math.hypot(s.x - x, s.y - y) < 25); if (da.length !== 1 || fl.n * mm * mm < 2500) continue;
-      const s = da[0], form = this.kartenform(fl); if (!form) continue;
+      const s = da[0]; if (karten.some(a => a !== s && a.streifen && Math.hypot(a.x - s.x, a.y - s.y) < 45) || this.ahnung?.some(a => Math.hypot(a.x - s.x, a.y - s.y) < 45)) continue; // der Umriss gehört zu einem Stapel
+      const form = this.kartenform(fl); if (!form) continue;
       const q = Math.cos(winkelVon(form.q) - s.w) < 0 ? kopfueber(form.q) : form.q; if (Math.abs(Math.sin(winkelVon(q) - s.w)) > 0.35 || s.frei && Math.max(...q.map((p, i) => abstandVon(p, s.q[i]))) < 5) continue;
       if (!s.frei) { const t = this.vorlagen.length && this.bestimmeFrei(q); if (!t || !this.sicher(t) || t.v.name !== s.name) continue; s.frei = true; } // sieht jetzt anders aus als im verdeckten Zustand gemerkt
       this.setze(s, q); this.aussehen(s, m); this.raeume(offen, s.q, 3);
@@ -519,13 +666,14 @@ class Erkenner {
     const allein = (a, b) => { const T = homographie(EINHEIT, a.q), B = homographie(b.q, EINHEIT), w = this.w, mm = 2 / this.f; let n = 0, voll = 0; for (let v = 0.02; v < 1; v += 0.02) for (let u = 0.02; u < 1; u += 0.03) { const [x, y] = abbilden(T, u, v), [r, s] = abbilden(B, x, y); if (r > 0 && r < 1 && s > 0 && s < 1) continue; const X = (x / mm) | 0, Y = (y / mm) | 0; if (X < 0 || Y < 0 || X >= w || Y >= this.h) continue; n++; voll += m[Y * w + X]; } return n ? voll / n : 0; };
     for (const a of liste) for (const b of liste) {
       if (a === b || aus.has(a) || aus.has(b) || a.ebene < b.ebene) continue; const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > 15 || Math.abs(Math.sin(a.w - b.w)) > 0.5 && d >= 8) continue;
-      let weg = b; if (d >= 8) { const fa = allein(a, b), fb = allein(b, a); if (Math.min(fa, fb) > 0.55) continue; weg = fa < fb ? a : b; }
+      let weg = b; if (d >= 8 && (a.streifen || b.streifen || this.bewegt?.(a.q) || this.bewegt?.(b.q))) continue; // bekannter Stapel, oder gerade bewegt sich etwas
+      if (d >= 8) { const fa = allein(a, b), fb = allein(b, a); if (Math.min(fa, fb) > 0.55) continue; weg = fa < fb ? a : b; }
       const bleibt = weg === a ? b : a; aus.add(weg);
       if (weg.name && weg.name === bleibt.name && weg.id < bleibt.id) Object.assign(bleibt, { id: weg.id, basis: weg.basis, getappt: weg.getappt }); // dieselbe Karte behält ihre Kennung
     }
     return spuren.filter(s => !aus.has(s));
   }
-  verfolge(bleibt, weg, neu, rest, m) {
+  verfolge(bleibt, weg, neu, rest, m, unter = []) {
     const spuren = [...bleibt];
     for (const n of neu) {
       // Verschoben oder getappt? Dann bleibt der Name, ohne neu zu raten.
@@ -536,12 +684,20 @@ class Erkenner {
       if (alt) weg.splice(weg.indexOf(alt), 1);
       delete s.neuQ; s.frei = n.frei; s.t = n.t; s.umriss = n.umriss; if (s.umriss) { s.name = 'Verdeckte Karte'; s.img = null; s.verdeckt = true; } s.ebene = ++this.ebene; s.fehlt = 0; this.aussehen(s, m); spuren.push(s);
     }
+    // Karten, von denen nur ein Streifen unter einer anderen hervorschaut
+    for (const n of unter) {
+      const [x, y] = mitteVon(n.q); let s = weg.find(a => Math.hypot(a.x - x, a.y - y) < 9 && a.name); if (s) weg.splice(weg.indexOf(s), 1); else { s = { id: ++this.nr, stimmen: {}, name: n.name?.v.name || null, img: n.name?.v.img || null, vermutet: !!n.name?.vermutet }; }
+      const oben = n.unter.s || spuren.find(a => Math.hypot(a.x - mitteVon(n.unter.q)[0], a.y - mitteVon(n.unter.q)[1]) < 5), e = this.merkmal(n.q, m), z = this.merkmal(n.q, n.streifen).maske; this.setze(s, n.q); if (oben && Math.cos(oben.w - s.w) < 0) this.setze(s, kopfueber(n.q));
+      Object.assign(s, { m: e.m, zellen: new Uint8Array(ZELLEN).fill(1), anzahl: ZELLEN, sichtbar: z, frei: false, streifen: true, fehlt: 0, t: null, ebene: (oben ? oben.ebene : ++this.ebene) - 0.01 * (1 + unter.indexOf(n)) }); if (oben && s.getappt === undefined) { s.getappt = oben.getappt; s.basis = oben.basis; } spuren.push(s);
+    }
     // Länger verschwundene Karten merken: Wer eine Karte hochnimmt und woanders hinlegt, meint noch dieselbe.
     this.fort = this.fort.filter(a => Date.now() - a.seit < 90000);
     // Kurz nicht gesehen: noch zwei Durchgänge behalten, außer an derselben Stelle liegt jetzt etwas anderes
     // Ist der Tisch dort leer, verschwindet die Karte rasch. Liegt noch etwas darüber, etwa eine Hand, bleibt sie länger stehen.
-    const gelegt = spuren.slice(bleibt.length);
-    for (const a of weg) if ((a.fehlt ||= Date.now()) > Date.now() - (this.merkmal(a.q, m).sicht > 0.5 ? 20000 : 700) && !gelegt.some(s => Math.hypot(s.x - a.x, s.y - a.y) < 30)) spuren.push(a); else if (a.name && !a.verdeckt) this.fort.push(Object.assign(a, { seit: Date.now() }));
+    const gelegt = spuren.slice(bleibt.length), ohne = weg.length ? m.slice() : m; if (weg.length) for (const s of bleibt) if (!s.fehlt) this.raeume(ohne, s.q, 1);
+    // Eine liegende Nachbarkarte zählt nicht als Hand: entscheidend ist der Teil der Stelle, den keine bekannte Karte belegt
+    const bedeckt = a => { const alles = this.merkmal(a.q, m).sicht, rest = this.merkmal(a.q, ohne).sicht; return alles > 0.5 && !(1 - alles > 0.2 && rest < 0.5 * (1 - alles + rest)); };
+    for (const a of weg) if (a.streifen && !a.name) continue; else if ((a.fehlt ||= Date.now()) > Date.now() - (bedeckt(a) ? 20000 : 700) && !gelegt.some(s => Math.hypot(s.x - a.x, s.y - a.y) < 30)) spuren.push(a); else if (a.name && !a.verdeckt) this.fort.push(Object.assign(a, { seit: Date.now() }));
     // 3. Namen bestimmen, bis genug Durchgänge übereinstimmen. Danach bleibt der Name, solange die Karte liegt.
     // Höchstens gut eine Viertelsekunde am Stück rechnen, der Rest folgt im nächsten Durchgang: so bleibt die Seite bedienbar.
     const ende = performance.now() + this.frist;
@@ -552,7 +708,7 @@ class Erkenner {
       if (!s.t && (s.versuche = (s.versuche || 0) + 1) > 6 && this.runde % 4) continue; // bleibt sie unbekannt, seltener prüfen
       const t = s.t || this.bestimmeFrei(s.q); s.t = null; if (t?.neueLage) { this.setze(s, t.q); this.aussehen(s, m); } const ok = this.sicher(t);
       if (ok) {
-        for (const n in s.stimmen) s.stimmen[n] *= 0.8; s.stimmen[t.v.name] = (s.stimmen[t.v.name] || 0) + t.p; s.verdeckt = false;
+        for (const n in s.stimmen) s.stimmen[n] *= 0.8; s.stimmen[t.v.name] = (s.stimmen[t.v.name] || 0) + t.p; s.verdeckt = false; s.vermutet = false;
         const [n, p] = Object.entries(s.stimmen).sort((a, b) => b[1] - a[1])[0]; if (p > 0.9 || t.p > 0.8) { if (s.name !== n) { s.img = null; const alt = [...this.fort, ...spuren.filter(a => a.fehlt && a !== s)].filter(a => a.name === n).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0]; if (alt && !spuren.some(a => a !== alt && a.id === alt.id)) { this.fort = this.fort.filter(a => a !== alt); if (spuren.includes(alt)) spuren.splice(spuren.indexOf(alt), 1); s.id = alt.id; s.basis = alt.basis; s.getappt = alt.getappt; } } s.name = n; if (t.v.name === n) { s.img = t.v.img; if (Math.cos(winkelVon(t.q) - s.w) < 0) { this.setze(s, kopfueber(s.q)); this.aussehen(s, m); } } }
         if (p > 1.9) s.fest = true;
       } else if (!s.name && this.einfarbig(s.m)) { s.name = 'Verdeckte Karte'; s.img = null; s.verdeckt = true; }
@@ -590,16 +746,18 @@ class Erkenner {
     Object.assign(spur, { name, img, fest: true, verdeckt: false, stimmen: { [name]: 3 } }); return e.m;
   }
   // Eine einzelne, gerade liegende Karte liefert den Maßstab des Feldes. Zwei gleiche Messungen, damit keine Hand gemessen wird.
-  messe(video, ecken, mass) {
+  // viele: Es liegen schon mehrere Karten da. Dann gilt die Größe, die am häufigsten vorkommt, denn zwei aneinanderliegende Karten haben fast die Form einer Karte.
+  messe(video, ecken, mass, viele = false) {
     const k = this.klein(this.hole(video, ecken, mass)); if (!this.leer || this.leerMass !== `${this.w}x${this.h}`) return null;
-    let neu = null;
-    for (const f of this.flecken(this.maske(k)).liste.sort((a, b) => b.n - a.n).slice(0, 4)) {
+    let neu = null; const moeglich = [];
+    for (const f of this.flecken(this.maske(k)).liste.sort((a, b) => b.n - a.n).slice(0, viele ? 30 : 4)) {
       if (f.n < 60 || f.x0 < 3 || f.y0 < 3 || f.x1 > this.w - 4 || f.y1 > this.h - 4) continue;
       const r = kleinstesRechteck(f.rand.slice()), b = Math.min(r.b, r.h) + 1, h = Math.max(r.b, r.h) + 1, v = b / h, mm = 2 / this.f; if (f.n / (b * h) < 0.8 || v < 0.5 || v > 0.95) continue;
       // Das Seitenverhältnis des Feldes ist aus dem Kamerabild bekannt, die Karte liefert nur den Maßstab. Passt ihre Form nicht dazu, beide Richtungen einzeln messen.
       const s = Math.sqrt(KARTE.b * KARTE.h / (b * h)) / mm, schief = Math.abs(v / (KARTE.b / KARTE.h) - 1) > 0.15, bb = f.x1 - f.x0 + 1, bh = f.y1 - f.y0 + 1; if (schief && (bb > bh || f.n / (bb * bh) < 0.8)) continue;
-      const n = schief ? { b: KARTE.b * this.w / bb, h: KARTE.h * this.h / bh } : { b: mass.b * s, h: mass.h * s }; if (n.b < 200 || n.b > 2000 || n.h < 150 || n.h > 2000) continue; neu = n; break;
+      const n = schief ? { b: KARTE.b * this.w / bb, h: KARTE.h * this.h / bh } : { b: mass.b * s, h: mass.h * s }; if (n.b < 200 || n.b > 2000 || n.h < 150 || n.h > 2000) continue; if (!viele) { neu = n; break; } if (!schief && (!moeglich.length || f.n > moeglich[0].n * 0.35)) moeglich.push({ ...n, n: f.n });
     }
+    if (moeglich.length) { const nah = a => moeglich.filter(b => Math.abs(a.b / b.b - 1) < 0.1), g = moeglich.map(nah).sort((a, b) => b.length - a.length || b[0].b - a[0].b)[0].sort((a, b) => a.b - b.b), m = g[g.length >> 1]; neu = { b: m.b, h: m.h }; }
     const alt = this.messung; this.messung = neu; if (!neu || !alt || Math.abs(alt.b / neu.b - 1) > 0.04 || Math.abs(alt.h / neu.h - 1) > 0.04) return null;
     this.messung = null; const leer = this.leer, aw = this.w, ah = this.h; this.hole(video, ecken, neu); this.w = this.W >> 1; this.h = this.H >> 1;
     this.leer = new Uint8Array(this.w * this.h * 3); this.leerMass = `${this.w}x${this.h}`; this.vorher = null; // Leerbild auf den neuen Maßstab bringen

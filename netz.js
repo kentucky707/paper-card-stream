@@ -2,7 +2,8 @@
 // Die Tische sind jeder mit jedem verbunden, der höhere Platz baut die Verbindung auf. Fällt einer aus, läuft der Rest weiter.
 // Die Handykamera sendet an den eigenen Tisch und nur an die Mitspieler, die das Livebild gerade ansehen.
 // Finden zwei Tische keinen direkten Weg, reicht ein dritter den Spielstand weiter. Bild und Ton gehen nur direkt.
-const PRAEFIX = 'papiertisch-', PLAETZE = [1, 2, 3, 4];
+const PRAEFIX = 'papiertisch-'; // früherer Name der App, bleibt wie bei Speicher und Sicherungsdatei, damit Gespeichertes und Verbindungen weiter passen
+const PLAETZE = [1, 2, 3, 4];
 class Netz {
   constructor({ code, platz, rolle, on }) {
     Object.assign(this, { code, platz, rolle, on, links: {}, medien: {}, empfang: {}, pausiert: {}, umweg: {}, warten: {}, zu: false });

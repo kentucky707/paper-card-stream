@@ -42,7 +42,7 @@ function scankopplung(beiBild) {
 
 /* ---------- Handy als Kamera ---------- */
 function kameraSeite(ziel) {
-  $('start').hidden = true; $('kamera').hidden = false; document.title = 'Papiertisch Kamera';
+  $('start').hidden = true; $('kamera').hidden = false; document.title = 'Tafelrunde Kamera';
   $('kamfalsch').onclick = () => location.assign(location.pathname);
   if (!ziel) { // ohne Link: Code vom Spieltisch eintippen
     $('kamtext').textContent = 'Am Gerät, an dem du spielst, steht unter „Kamera verbinden“ ein Kameracode.';
@@ -130,7 +130,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   const S = { sicht: 'gegner', art: 'digital', geste: 'zeigen', dreh: false, hell: 1.15, scharf: true, eigen: 'ecken', wahl: -1, auto: lies('auto', true), gefunden: 0, lupe: null, meins: lies('meinsicht', true), gross: false, decks: false, mehr: false, vorschau: lies('vorschau', true) };
 
   const sichern = () => { merke(zk('zonen'), ich.zonen); merke('ecken', ich.ecken); for (const k of ['matte', 'mass', 'gemessen', 'dreh', 'hoch']) merke(k, ich[k]); if (!probe) merke(`spiel-${code}-${platz}`, { ...ich, zug, runde, namen, deck: deck?.id || '' }); };
-  const melde = () => { netz?.daten({ t: 'stand', s: ich, zug, runde }); sichern(); };
+  const melde = () => { netz?.daten({ t: 'stand', s: ich, zug, runde }); sendeFriedhof(); sichern(); };
   const notiz = t => { $('verlauf').prepend(el('li', { textContent: t })); while ($('verlauf').children.length > 12) $('verlauf').lastChild.remove(); };
   // Zählt neue Kamerabilder und merkt sich, wie alt das zuletzt gezeigte ist
   const setze = (v, s) => {
@@ -173,7 +173,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   function zoneFuer(zonen, x, y) { let best = -1, dm = 1e9; zonen.forEach((z, i) => { const dx = Math.max(z.x - x, 0, x - z.x - z.w), dy = Math.max(z.y - y, 0, y - z.y - z.h), e = dx * dx + dy * dy; if (e < dm) { dm = e; best = i; } }); return best; }
   function plane() {
     const W = brett.clientWidth, H = brett.clientHeight, p = besitzer(), v = video[S.sicht], hat = v.videoWidth > 0 || tischsicht() && S.art === 'digital' && !!p; // das digitale Spielbrett braucht kein Livebild
-    const stand = JSON.stringify([W, H, p?.zonen, roh() && [ich.ecken, ich.dreh], S.sicht, S.art, S.eigen, S.wahl, S.dreh, gemeinsam(), rund(), blick, p?.mass, p?.kam, S.art === 'digital' && [p?.stand, p?.einr, fotosVon[blick].size], S.sicht === 'gegner' && p && S.art !== 'matte' && sichtZonen(p), S.sicht === 'eigen' && ['karten', 'marken'].includes(S.eigen) && funde, S.eigen === 'marken' && marken?.stand, hat, v.videoWidth, v.videoHeight]);
+    const stand = JSON.stringify([W, H, p?.zonen, roh() && [ich.ecken, ich.dreh], S.sicht, S.art, S.eigen, S.wahl, S.dreh, gemeinsam(), rund(), blick, p?.mass, p?.kam, S.art === 'digital' && [p?.stand, p?.einr, fotosVon[blick].size], S.sicht === 'gegner' && p && S.art !== 'matte' && sichtZonen(p), S.sicht === 'eigen' && ['karten', 'marken'].includes(S.eigen) && funde, S.eigen === 'marken' && marken?.stand, S.sicht === 'gegner' && friedhofVon(blick).daten().liste.length, hat, v.videoWidth, v.videoHeight]);
     if (stand === planStand || ziehen || brett.hidden) return; planStand = stand;
     const dpr = Math.min(2, devicePixelRatio || 1), c = bild.canvas; c.width = W * dpr; c.height = H * dpr;
     $('unten').replaceChildren(); if (S.sicht !== 'gegner' || S.art !== 'digital' || !hat) zeigeDigital([]);
@@ -224,6 +224,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
       const eng = gemeinsam() || rund(), digital = S.art === 'digital'; // eng: kleinere Zonennamen, die Reihen stehen gespiegelt
       teile = alsTeile(eng ? kacheln(sichtZonen(p), W, H, p.mass, 6, NAMENSZEILE).map(k => ({ ...k, y: H - k.y - k.h + NAMENSZEILE })) : kacheln(sichtZonen(p), W, H, p.mass));
       for (const t of teile) R.append(lage(el('div', { className: eng ? 'zone knapp' : 'zone' }, ...(eng && digital ? [] : [zonenname(t, teile)])), ...t.d));
+      for (const t of teile) if (Friedhof.istZone(t.z)) friedhofSchild(R, blick, t.d[0] + t.d[2] - 4, t.d[1] + 4);
       if (S.art === 'digital') {
         for (const t of teile) $('unten').append(lage(el('div', {}, ...(eng ? [zonenname(t, teile)] : [])), ...t.d)); zeigeDigital(p.karten || []);
         for (const q of reste()) $('unten').append(lage(el('span', { textContent: 'Weitere Karten, siehe „Live nach Zonen“' }), ...q));
@@ -243,17 +244,18 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
     p.zonen.forEach((z, i) => {
       const x = dreh ? 1 - z.x - z.w : z.x, y = dreh ? 1 - z.y - z.h : z.y, bearb = S.sicht === 'eigen' && S.eigen !== 'marken';
       if (z.aus && !bearb) return;
+      if (S.sicht === 'gegner' && Friedhof.istZone(z)) friedhofSchild(R, blick, d[0] + (x + z.w) * d[2] - 4, d[1] + y * d[3] + 4);
       const e = lage(el('div', { className: `zone innen${bearb ? ' bearbeiten' : ''}${bearb && i === S.wahl ? ' gewaehlt' : ''}` }, el('b', { textContent: z.name + (z.aus ? ' (ausgeblendet)' : '') })), d[0] + x * d[2], d[1] + y * d[3], z.w * d[2], z.h * d[3]);
       if (bearb) {
         const zeige = () => lage(e, d[0] + z.x * d[2], d[1] + z.y * d[3], z.w * d[2], z.h * d[3]);
-        zieh(e, (dx, dy, s) => { z.x = zahl(s.x + dx / d[2], 0, 1 - z.w, 0); z.y = zahl(s.y + dy / d[3], 0, 1 - z.h, 0); zeige(); }, () => ({ ...z }), () => { S.wahl = i; zonenEigen(); werkzeug(); });
+        zieh(e, (dx, dy, s) => { z.x = zahl(s.x + dx / d[2], 0, 1 - z.w, 0); z.y = zahl(s.y + dy / d[3], 0, 1 - z.h, 0); zeige(); }, () => ({ ...z }), () => { S.wahl = i; zonenHand(); werkzeug(); });
         // Griffe an allen Ecken und Kanten: [waagerecht, senkrecht], -1 links/oben, 1 rechts/unten
         for (const [a, o] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [1, 0], [0, 1], [-1, 0]]) {
           const g = el('i', { className: a && o ? 'eckgriff' : 'kantengriff', title: 'Größe ändern' }); Object.assign(g.style, { left: (a + 1) * 50 + '%', top: (o + 1) * 50 + '%', cursor: a && o ? (a === o ? 'nwse-resize' : 'nesw-resize') : a ? 'ew-resize' : 'ns-resize' }); e.append(g);
           zieh(g, (dx, dy, s) => {
             if (a > 0) z.w = zahl(s.w + dx / d[2], 0.04, 1 - s.x, 0.1); if (a < 0) { z.x = zahl(s.x + dx / d[2], 0, s.x + s.w - 0.04, 0); z.w = s.x + s.w - z.x; }
             if (o > 0) z.h = zahl(s.h + dy / d[3], 0.06, 1 - s.y, 0.1); if (o < 0) { z.y = zahl(s.y + dy / d[3], 0, s.y + s.h - 0.06, 0); z.h = s.y + s.h - z.y; } zeige();
-          }, () => ({ ...z }), () => { S.wahl = i; zonenEigen(); werkzeug(); });
+          }, () => ({ ...z }), () => { S.wahl = i; zonenHand(); werkzeug(); });
         }
       }
       R.append(e);
@@ -328,9 +330,10 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
     if (!meinFeld.hidden) planeKlein(platz, FELD.mein, false); if (r) for (const p of andere()) if (!vorn(p)) planeKlein(p, sitz(p).f, sitz(p).oben);
   }
   function planeKlein(p, f, oben) {
-    const mitNamen = !(rund() && S.gross), q = f.spieler(), W = f.brett.clientWidth, H = f.brett.clientHeight, stand = JSON.stringify([W, H, q?.zonen, q?.mass, f.stand(), q?.einr, oben, !!q, da[p], runde.n, mitNamen]); if (stand === f.plan) return; f.plan = stand;
+    const mitNamen = !(rund() && S.gross), q = f.spieler(), W = f.brett.clientWidth, H = f.brett.clientHeight, stand = JSON.stringify([W, H, q?.zonen, q?.mass, f.stand(), q?.einr, oben, !!q, da[p], runde.n, mitNamen, friedhofVon(p).daten().liste.length]); if (stand === f.plan) return; f.plan = stand;
     f.kacheln = !q ? [] : alsTeile(kacheln(sichtZonen({ ...q, karten: f.karten() }, f.merker), W, H, q.mass, 6, mitNamen ? NAMENSZEILE : 0).map(k => oben ? { ...k, y: H - k.y - k.h + (mitNamen ? NAMENSZEILE : 0) } : k));
     f.brett.querySelector('.unten').replaceChildren(...f.kacheln.map(t => { const e = el('div', {}, ...(mitNamen ? [zonenname(t, f.kacheln)] : [])); Object.assign(e.style, { left: t.d[0] + 'px', top: t.d[1] + 'px', width: t.d[2] + 'px', height: t.d[3] + 'px' }); return e; }));
+    f.brett.querySelectorAll('.friedhofzahl').forEach(e => e.remove()); for (const t of f.kacheln) if (Friedhof.istZone(t.z)) friedhofSchild(f.brett, p, t.d[0] + t.d[2] - 4, t.d[1] + 4);
     f.brett.querySelector('p').textContent = f.karten().length ? '' : p !== platz ? (!q ? namen[p] ? `${nameVon(p)} ist gerade nicht verbunden.` : 'Dieser Platz ist noch frei.' : q.einr === 2 ? 'Noch keine Karten auf dem Tisch.' : `${q.name} richtet das Feld noch ein.`) : er.bereit ? 'Dein Feld. Karten erscheinen hier, sobald sie auf dem Tisch liegen.' : 'Dein Feld erscheint hier, sobald es eingerichtet ist.';
     maleKarten(f, q ? f.karten() : []);
   }
@@ -486,6 +489,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   meinFeld.addEventListener('click', e => { // eigenes Feld: Karte antippen öffnet ihr Menü mit Countern
     if (geradeGezogen || S.geste === 'pfeil') return; const k = karteBei(FELD.mein, e);
     if (k && (marken.sammelt || e.ctrlKey || e.shiftKey || e.metaKey)) return marken.klick(k.id, e);
+    if (imFriedhof(FELD.mein, e)) return oeffneFriedhof(platz);
     const l = fremdeAuf(platz).filter(w => !k || zeiger[w].id === k.id); if (l.length) return nimmWeg(l);
     if (k) marken.klick(k.id, e);
   });
@@ -497,6 +501,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
       let u = (px - t.d[0]) / t.d[2], v = (py - t.d[1]) / t.d[3]; if (u < 0 || v < 0 || u > 1 || v > 1) continue;
       if (S.dreh) { u = 1 - u; v = 1 - v; }
       const x = t.r[0] + u * t.r[2], y = t.r[1] + v * t.r[3];
+      if (S.geste === 'zeigen' && (t.z ? Friedhof.istZone(t.z) : du.zonen.some(z => !z.aus && Friedhof.istZone(z) && x >= z.x && y >= z.y && x <= z.x + z.w && y <= z.y + z.h))) return oeffneFriedhof(blick);
       const treffer = (du.karten || []).filter(k => { const dx = Math.abs(x - k.x) * du.mass.b, dy = Math.abs(y - k.y) * du.mass.h; return dx < (k.getappt ? 44 : 32) && dy < (k.getappt ? 32 : 44); }), k = treffer.reduce((a, q) => !a || q.lage <= a.lage ? q : a, null); // die oberste
       if (S.geste === 'zeigen') { // dieselbe Karte oder eine freie Fläche antippen nimmt die Markierung weg
         zeigeAuf(blick, k, x, y);
@@ -510,8 +515,10 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
     S.lupe = { sicht: 'gegner', x, y, dreh }; $('lupe').hidden = false; $('kartenbild').hidden = true; $('suchinfo').textContent = '';
         if (S.art === 'digital' && k?.img) { $('kartenbild').src = k.img; $('kartenbild').alt = k.name; $('kartenbild').hidden = false; $('suchinfo').textContent = k.name + (probe ? '' : '. Quelle: Scryfall'); } if (S.art === 'digital' && k?.m?.length) $('suchinfo').textContent += `${k.img ? '. ' : `${k.name || 'Karte'}. `}Counter: ${Marken.text(k.m)}`; $('lupe').scrollIntoView({ block: 'nearest' });
   }
+  const imFriedhof = (f, e) => { const b = f.brett.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; return f.kacheln.some(t => Friedhof.istZone(t.z) && x >= t.d[0] && y >= t.d[1] && x <= t.d[0] + t.d[2] && y <= t.d[1] + t.d[3]); };
   function kleinKlick(p, e) { // kleines Feld eines Mitspielers
     if (geradeGezogen || S.geste === 'pfeil' || !mit[p]) return; const f = sitz(p).f, b = f.brett.getBoundingClientRect(), k = karteBei(f, e), o = k ? [k.x, k.y] : stelleIn(f, e.clientX - b.left, e.clientY - b.top); if (!o) return;
+    if (S.geste === 'zeigen' && imFriedhof(f, e)) return oeffneFriedhof(p);
     if (S.geste === 'zeigen') return k || zeiger[platz]?.p === p ? zeigeAuf(p, k, ...o) : undefined; // eine freie Stelle markiert hier nichts, dort klickt man auch zum Vergrößern
     blickAuf(p); lupeAuf(k, ...o, false);
   }
@@ -558,17 +565,19 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
     } else {
       const z = ich.zonen[S.wahl], v = el('select', { ariaLabel: 'Vorlage', onchange: neu.call(null, () => { }) });
       v.append(el('option', { textContent: 'Vorlage laden …', value: '' }), el('option', { textContent: 'Commander', value: 'commander' }), el('option', { textContent: 'Standard', value: 'standard' }));
-      v.onchange = () => { if (v.value) { ich.zonen = ich.matte ? kopie(VORLAGEN[v.value]) : passendeZonen(v.value, ich.mass); S.wahl = -1; planStand = ''; melde(); werkzeug(); } };
+      v.onchange = () => { if (v.value) { S.anpassen = null; delete erledigt[zk('weg')]; merke('erledigt', erledigt); ich.zonen = ich.matte ? kopie(VORLAGEN[v.value]) : passendeZonen(v.value, ich.mass); S.wahl = -1; planStand = ''; melde(); werkzeug(); } };
+      teil.push(Object.assign(knopf('An Karten anpassen', !!S.anpassen, neu(() => { if (S.anpassen) S.anpassen = null; else anpassenAn(); })), { title: 'Legt die Zonen um die Karten, die auf deinem Tisch liegen' }));
+      if (S.vorZonen) teil.push(knopf('Vorherige Zonen', null, neu(() => { [ich.zonen, S.vorZonen] = [S.vorZonen, null]; S.wahl = -1; zonenHand(); melde(); })));
       if (z) {
-        const n = el('input', { value: z.name, maxLength: 40, ariaLabel: 'Name der Zone', oninput: e => { z.name = e.target.value; melde(); } });
+        const alt = z.name, n = el('input', { value: z.name, maxLength: 40, ariaLabel: 'Name der Zone', oninput: e => { z.name = e.target.value; zoneWeg(alt); melde(); } });
+        const t = el('select', { ariaLabel: 'Platz tauschen', onchange: neu(() => { const a = ich.zonen[+t.value]; if (a) { tausche(z, a); zonenHand(); melde(); } }) }, el('option', { textContent: 'Platz tauschen mit …', value: '' }), ...ich.zonen.map((a, i) => a !== z && el('option', { textContent: a.name, value: i })).filter(Boolean));
         const a = el('select', { ariaLabel: 'Darstellung', onchange: e => { z.art = e.target.value; melde(); } }, el('option', { value: 'feld', textContent: 'Großes Feld', selected: z.art === 'feld' }), el('option', { value: 'stapel', textContent: 'Kleiner Stapel', selected: z.art !== 'feld' }));
         const s = el('input', { type: 'checkbox', checked: !z.aus, onchange: e => { z.aus = !e.target.checked; melde(); } });
-        teil.push(n, a, el('label', {}, s, 'Gegner sieht sie'), knopf('Löschen', null, neu(() => { ich.zonen.splice(S.wahl, 1); S.wahl = -1; melde(); })));
+        teil.push(n, t, a, el('label', {}, s, 'Gegner sieht sie'), knopf('Löschen', null, neu(() => { zoneWeg(z.name); ich.zonen.splice(S.wahl, 1); S.wahl = -1; melde(); })));
       }
-      if (!ich.matte && ich.gemessen) teil.push(knopf('An Kartengröße anpassen', null, neu(() => { ich.zonen = passendeZonen(ich.modus, ich.mass); S.wahl = -1; melde(); })));
       const klein = ich.gemessen && ich.zonen.some(z => z.w * ich.mass.b < 62 || z.h * ich.mass.h < 86);
-      hinweis = el('span', { className: 'hinweis', textContent: `${klein ? 'Einige Zonen sind kleiner als eine Karte. ' : ''}Zieh eine Zone an ihrer Fläche, um sie zu verschieben. An den Punkten an Ecken und Kanten änderst du ihre Größe.` });
-      teil.push(knopf('Neue Zone', null, neu(() => { zonenEigen(); const w = Math.min(0.5, 72 / ich.mass.b), h = Math.min(0.9, 97 / ich.mass.h); ich.zonen.push({ name: 'Neue Zone', art: 'stapel', x: 0.5 - w / 2, y: 0.5 - h / 2, w, h }); S.wahl = ich.zonen.length - 1; melde(); })), v, hinweis);
+      hinweis = S.anpassen ? el('span', { id: 'anpassinfo', className: 'hinweis', textContent: anpassinfo() }) : el('span', { className: 'hinweis', textContent: `${klein ? 'Einige Zonen sind kleiner als eine Karte. ' : ''}Zieh eine Zone an ihrer Fläche, um sie zu verschieben. An den Punkten an Ecken und Kanten änderst du ihre Größe.` });
+      teil.push(knopf('Neue Zone', null, neu(() => { zonenHand(); const w = Math.min(0.5, 72 / ich.mass.b), h = Math.min(0.9, 97 / ich.mass.h); ich.zonen.push({ name: 'Neue Zone', art: 'stapel', x: 0.5 - w / 2, y: 0.5 - h / 2, w, h }); S.wahl = ich.zonen.length - 1; melde(); })), v, hinweis);
     }
     W.replaceChildren(...teil); karteninfo();
   }
@@ -580,6 +589,36 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
     const d = e.target.closest('button')?.dataset; if (!d) return; if (d.sicht === 'decks') return zeigeDeck();
     S.decks = false; S.sicht = d.sicht; if (d.eigen) S.eigen = d.eigen; else if (S.sicht === 'eigen' && S.eigen === 'marken') S.eigen = 'karten'; reiter();
   };
+
+  /* Zonen an die liegenden Karten anpassen, siehe zonenlage.js */
+  // Solange der Modus an ist, folgen die Zonen den Karten. Er endet, sobald man selbst eine Zone zieht oder die Einrichtung verlässt.
+  Object.assign(S, { anpassen: null, vorZonen: null, viele: false }); // viele: Es lagen schon Karten, als der Tisch gelernt wurde
+  const zonenHand = () => { S.anpassen = null; zonenEigen(); }; // von Hand geändert: der Modus endet
+  const zoneWeg = n => { if (VORLAGEN[ich.modus].some(z => z.name === n)) erledigt[zk('weg')] = [...new Set([...(erledigt[zk('weg')] || []), n])]; zonenHand(); }; // gelöscht oder umbenannt: kommt beim Anpassen nicht zurück
+  function anpassenAn() {
+    const v = video.eigen; S.wahl = -1; if (v.readyState < 2) return notiz('Erst die Kamera verbinden');
+    if (!er.bereit) { S.viele = true; er.lerneUmKarten(v, ich.ecken, ich.mass); leerSichern(); } // Karten dürfen schon liegen, der Tisch wird um sie herum gelernt
+    S.vorZonen = kopie(ich.zonen); S.anpassen = { basis: kopie(ich.zonen), zuletzt: null, gelegt: null, ohnePlatz: [] };
+  }
+  function anpassinfo() {
+    const a = S.anpassen; if (video.eigen.readyState < 2) return 'Erst die Kamera verbinden.';
+    if (!ich.matte && !ich.gemessen) return 'Die Kartengröße wird gemessen. Dauert das länger, leg eine Karte frei hin, sodass sie keine andere berührt.';
+    if (!a.gelegt) return 'Leg deine Karten so hin, wie du spielst. Die Zonen richten sich danach.';
+    return `Die Zonen folgen deinen Karten. Ziehst du selbst an einer Zone, bleiben alle so liegen.${a.ohnePlatz.length ? ` Kein Platz mehr für: ${a.ohnePlatz.join(', ')}.` : ''}`;
+  }
+  function passeAn() {
+    const a = S.anpassen; if (!a) return; if (S.sicht === 'eigen' && S.eigen !== 'marken') a.weg = 0; else { a.weg ||= Date.now(); if (!deck || a.benannt || Date.now() - a.weg > 20000) { S.anpassen = null; return; } } // direkt nach der Deckwahl fehlen die Kartennamen noch: kurz weiter anpassen
+    if ($('anpassinfo')) $('anpassinfo').textContent = anpassinfo(); if (!er.bereit || !ich.matte && !ich.gemessen) return;
+    const typ = n => er.vorlagen.find(v => v.typ && v.name === n)?.typ || (LAND.test(n || '') ? 'Basic Land' : '');
+    const karten = er.spuren.filter(s => !s.fehlt).map(s => { const q = s.umriss || s.q, xs = q.map(p => p[0]), ys = q.map(p => p[1]); return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys), typ: typ(s.name), verdeckt: !!s.verdeckt }; })
+      .concat(er.rest.filter(r => r[2] > 50 && r[3] > 50).map(([x, y, w, h]) => ({ x0: x, y0: y, x1: x + w, y1: y + h, typ: '', verdeckt: false })));
+    // Erst anpassen, wenn zwei Durchgänge dasselbe zeigen, und nur, wenn sich seither wirklich etwas bewegt hat
+    const gleich = (p, q) => p && p.length === q.length && q.every(k => p.some(b => b.typ === k.typ && b.verdeckt === k.verdeckt && ['x0', 'y0', 'x1', 'y1'].every(e => Math.abs(b[e] - k[e]) < 7)));
+    const ruhig = gleich(a.zuletzt, karten); a.zuletzt = karten; a.benannt = ruhig && gleich(a.gelegt, karten) && karten.every(k => k.typ || k.verdeckt); if (!ruhig || gleich(a.gelegt, karten)) return;
+    const da = a.basis.map(z => z.name), r = Zonenlage.anpassen({ karten, zonen: a.basis, mass: ich.mass, vorlage: VORLAGEN[ich.modus], ohne: (erledigt[zk('weg')] || []).filter(n => !da.includes(n)) }); if (!r) return;
+    zonenEigen(); a.gelegt = karten; a.ohnePlatz = r.ohnePlatz; ich.zonen = r.zonen; S.wahl = -1; planStand = ''; melde(); if (S.eigen === 'zonen') werkzeug();
+  }
+  const tausche = (z, a) => { for (const k of ['x', 'y', 'w', 'h']) [z[k], a[k]] = [a[k], z[k]]; };
 
   // Nach jeder Änderung am Feld stimmen Leerbild und Kartengröße nicht mehr.
   // Ist beides schon bekannt, bleibt es beim Nachziehen der Ecken erhalten: Maße aus dem alten Feld übertragen, Tisch um die Karten herum neu lernen.
@@ -652,7 +691,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   const leerSichern = () => { if (!probe && er.leer) { let t = ''; for (let i = 0; i < er.leer.length; i += 8192) t += String.fromCharCode(...er.leer.subarray(i, i + 8192)); merke('leer', { code, ecken: ich.ecken, mass: er.leerMass, d: btoa(t) }); } };
   function leerLaden() { const a = lies('leer', null); if (a?.code === code && ich.gemessen && JSON.stringify(a.ecken) === JSON.stringify(ich.ecken)) try { er.leer = Uint8Array.from(atob(a.d), c => c.charCodeAt(0)); er.leerMass = a.mass; } catch { er.leer = null; } }
   leerLaden();
-  function leerMerken() { if (video.eigen.readyState < 2) return; er.merkeLeer(video.eigen, ich.ecken, ich.mass); leerSichern(); planStand = ''; karteninfo(); anleitung(); }
+  function leerMerken() { if (video.eigen.readyState < 2) return; S.viele = false; er.merkeLeer(video.eigen, ich.ecken, ich.mass); leerSichern(); planStand = ''; karteninfo(); anleitung(); }
   // Ausgeblendete Zonen verlassen das Gerät nicht als Kartendaten.
   const beruehrt = (z, k, m) => { const [u, v] = halbe(k, m); return k.x + u > z.x && k.x - u < z.x + z.w && k.y + v > z.y && k.y - v < z.y + z.h; };
   const packe = (e, p) => {
@@ -663,9 +702,27 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   };
   function verschicke() { // Karten, Tokens und Counter ans Gegenüber, sobald sich etwas geändert hat
     const d = packe(er, ich), s = JSON.stringify(d); schickeFotos(er, d, (id, u) => { netz?.daten({ t: 'foto', id, u }); meineFotos.set(id, u); meinStand++; if (solo) nimmFoto(2, id, u); });
-    if (s !== meinLetztes) { meinLetztes = s; meineKarten = pruefeKarten(d).karten.map(k => ({ ...k, img: d.k.find(q => q.id === k.id).img || null })); meinStand++; }
+    if (s !== meinLetztes) { meinLetztes = s; meineKarten = pruefeKarten(d).karten; if (probe) for (const k of meineKarten) k.img ||= d.k.find(q => q.id === k.id)?.img; /* erfundene Karten sind keine Scryfall-Bilder */ meinStand++; }
     if (s !== letzteKarten) { letzteKarten = s; netz?.daten(d); if (solo) nimm(2, { karten: d.k, rest: d.r, marken: d.m }); }
   }
+  /* Friedhof: jeder Tisch führt die Liste für seinen eigenen und schickt sie allen Mitspielern, siehe friedhof.js */
+  let bereitF = false, fremdeFriedhoefe = {}, zaehltext = null, zaehle = null, friedhofAlt = '';
+  const kopien = n => { if (!deck?.text) return Infinity; if (zaehltext !== deck.text) { zaehltext = deck.text; zaehle = Friedhof.zaehler(zaehltext); } return zaehle(n); };
+  const friedhofZeigen = () => ich.zonen.some(z => Friedhof.istZone(z) && !z.aus), friedhofDaten = () => friedhofZeigen() ? ablage.daten() : { liste: [], raus: [] }; // eine ausgeblendete Zone bleibt privat
+  const sendeFriedhof = () => { const d = friedhofDaten(), s = JSON.stringify(d); if (s === friedhofAlt) return; friedhofAlt = s; netz?.daten({ t: 'friedhof', d }); };
+  const ablage = new Friedhof.Ablage({ kopien, foto: k => er.foto(k.spur), meldung: notiz, geaendert: () => { if (!bereitF) return; merke(`friedhof-${code}-${platz}`, ablage.daten()); sendeFriedhof(); friedhofFenster.neu(); } });
+  const ablageGegner = probe && new Friedhof.Ablage({ foto: k => erGegner.foto(k.spur), geaendert: () => { if (bereitF) friedhofFenster.neu(); } });
+  const friedhofFenster = Friedhof.fenster({ ablage, namen: () => [...new Set(er.vorlagen.map(v => v.name))].sort(), suche: async n => { const v = er.vorlagen.find(v => v.name.toLowerCase() === n.toLowerCase()); if (v || EINGEBETTET || probe) return v || null; const k = await sucheKarte(n); return k && seiten(k)[0]; } });
+  const friedhofVon = p => p === platz || solo ? { eigen: true, titel: () => 'Dein Friedhof', daten: () => ablage.daten() } : { eigen: false, titel: () => `Friedhof von ${nameVon(p)}`, daten: () => ablageGegner && p === 2 ? ablageGegner.daten() : fremdeFriedhoefe[p] || { liste: [], raus: [] } };
+  const oeffneFriedhof = p => friedhofFenster.oeffne(friedhofVon(p));
+  const friedhofSchild = (wo, p, x, y) => { const q = friedhofVon(p), n = q.daten().liste.length; if (!n) return; const e = Friedhof.schild(n, q.titel(), () => oeffneFriedhof(p)); e.style.left = x + 'px'; e.style.top = y + 'px'; wo.append(e); };
+  function pruefeFriedhof(a, e, p) {
+    const m = p.mass, hier = (x, y, s) => { const i = s ? zoneVon(p.zonen, s, m, e.zonenMerker ||= new Map()) : p.zonen.findIndex(z => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h); return i >= 0 && Friedhof.istZone(p.zonen[i]); };
+    if (!p.zonen.some(Friedhof.istZone)) return;
+    a.pruefe(e.spuren.map(s => ({ id: s.id, ebene: s.ebene, name: s.name || '', img: s.img, x: s.x, y: s.y, da: !s.fehlt, fest: !!s.fest, verdeckt: !!s.verdeckt || s.name === 'Verdeckte Karte', spur: s, hier: hier(0, 0, { id: s.id, x: s.x / m.b, y: s.y / m.h, w: s.w }) })),
+      e.rest.some(q => hier((q[0] + q[2] / 2) / m.b, (q[1] + q[3] / 2) / m.h)));
+  }
+  bereitF = true; { const alt = lies(`friedhof-${code}-${platz}`, null); if (alt) ablage.lade(alt); }
   const wuerfel = new Wuerfel.Suche; let wuerfelzeit = 0; // echte Würfel auf Karten, siehe wuerfel.js
   marken = Marken.neu({ er, ich, online: !EINGEBETTET, notiz, lies: () => lies(`marken-${code}-${platz}`, null), merke: m => merke(`marken-${code}-${platz}`, m), geaendert: () => verschicke(), korrigiere: s => frageKarte(s),
     zeigeGegner: n => { netz?.daten({ t: 'karte', name: n }); notiz(`${viele() ? 'Allen' : 'Dem Gegner'} gezeigt: ${n}`); }, spielerNeu: () => anzeigen(), keinWuerfel: id => wuerfel.vergiss(er, id), wahlNeu: () => { meinStand++; }, unter: () => { const u = unterZeiger(fokus.maus()); return u && { id: u.id, p: u.p, fremd: u.p !== platz }; }, fremde: z => karteVon(z) });
@@ -678,14 +735,14 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
     const v = video.eigen;
     if (v.readyState >= 2) {
       bildlage(v);
-      if (!ich.matte && !ich.gemessen) { if (formatSchaetzen()) { planStand = ''; melde(); } if (er.bereit) { const m = er.messe(v, ich.ecken, ich.mass); if (m) { ich.mass = m; ich.gemessen = true; leerSichern(); if (!erledigt[zk('eigen')]) ich.zonen = passendeZonen(ich.modus, m); notiz('Kartengröße gemessen'); melde(); planStand = ''; } } }
-      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { const t = performance.now(); for (const [id, l] of wuerfel.pruefe(er, v)) marken.wuerfel(id, l); wuerfelzeit = performance.now() - t; marken.abgleich(); verschicke(); funde = JSON.stringify([er.spuren.map(q => [q.id, q.name, q.versuche > 5, (q.umriss || q.q).map(a => a.map(n => Math.round(n / 2)))]), er.rest.map(r => r.map(n => Math.round(n / 8)))]); }
+      if (!ich.matte && !ich.gemessen) { if (formatSchaetzen()) { planStand = ''; melde(); } if (er.bereit) { const m = er.messe(v, ich.ecken, ich.mass, S.viele); if (m) { S.viele = false; ich.mass = m; ich.gemessen = true; leerSichern(); if (!erledigt[zk('eigen')]) ich.zonen = passendeZonen(ich.modus, m); notiz('Kartengröße gemessen'); melde(); planStand = ''; } } }
+      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { const t = performance.now(); for (const [id, l] of wuerfel.pruefe(er, v)) marken.wuerfel(id, l); wuerfelzeit = performance.now() - t; marken.abgleich(); verschicke(); if (S.anpassen) ablage.neustart(); else pruefeFriedhof(ablage, er, ich); funde = JSON.stringify([er.spuren.map(q => [q.id, q.name, q.versuche > 5, (q.umriss || q.q).map(a => a.map(n => Math.round(n / 2)))]), er.rest.map(r => r.map(n => Math.round(n / 8)))]); }
       if (er.stoss && !(ich.matte && S.auto)) { const e = er.stoss; er.stoss = null; feldNachziehen(e); }
-      karteninfo();
+      passeAn(); karteninfo();
     }
     anleitung();
     const einr = !er.bereit ? 0 : er.vorlagen.length ? 2 : 1; if (ich.einr !== einr) { ich.einr = einr; melde(); }
-    if (probe && mit[2] && probebild.readyState >= 2 && erGegner.bereit && erGegner.suche(probebild, mit[2].ecken, mit[2].mass)) { const d = packe(erGegner, mit[2]); schickeFotos(erGegner, d, (id, u) => nimmFoto(2, id, u)); nimm(2, { karten: d.k, rest: d.r }); }
+    if (probe && mit[2] && probebild.readyState >= 2 && erGegner.bereit && erGegner.suche(probebild, mit[2].ecken, mit[2].mass)) { const d = packe(erGegner, mit[2]); schickeFotos(erGegner, d, (id, u) => nimmFoto(2, id, u)); pruefeFriedhof(ablageGegner, erGegner, mit[2]); nimm(2, { karten: d.k, rest: d.r }); }
   }
   // Nächster Durchgang erst nach einer Pause: schnelle Rechner folgen einer getappten Karte sofort, langsame bleiben bedienbar.
   setTimeout(function weiter() { const t = performance.now(); try { pruefen(); } finally { rechenzeit = performance.now() - t; setTimeout(weiter, Math.min(1500, Math.max(300, (performance.now() - t) * 1.5))); } }, 500);
@@ -702,8 +759,8 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   }
   // Deck wechseln: Karten des vorigen Decks vergessen. Nur umbenannt oder dasselbe Deck: alles bleibt, wie es ist.
   function nimmDeck(d) {
-    const anderes = d.id !== deck?.id, laden = anderes || d.text !== deck.text || !deckDa(); deck = d; Decks.benutzt(d); sichern();
-    if (anderes) { er.spuren = []; er.fort = []; er.rest = []; planStand = ''; notiz(`Deck: ${d.name}`); }
+    const erstes = !deck, anderes = d.id !== deck?.id, laden = anderes || d.text !== deck.text || !deckDa(); deck = d; Decks.benutzt(d); sichern();
+    if (anderes) { ablage.leere(); if (erstes) ablage.warteLeer = false; /* der Friedhof liegt vielleicht schon da */ er.spuren = []; er.fort = []; er.rest = []; planStand = ''; notiz(`Deck: ${d.name}`); }
     if (laden) deckLaden(d.text); werkzeug(); anleitung();
   }
   function benenne() {
@@ -770,7 +827,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
     $('zug').textContent = amZug() ? 'Zug beenden' : weg ? `Zug von ${dranname()} überspringen` : `${dranname()} ist am Zug`; $('zug').disabled = !amZug() && !weg;
     zurueckKnopf(); $('beginnt').hidden = solo || !lage.tisch && !probe || !zug.start || istRaus(platz); $('beginnt').textContent = amZug() ? `Lieber ${nameVon(naechster(platz))} beginnen lassen` : 'Lieber selbst beginnen';
     $('raus').hidden = !viele(); $('raus').textContent = istRaus(platz) ? 'Wieder mitspielen' : 'Ich bin ausgeschieden'; $('wuerfel').parentNode.after($('raus'));
-    if (!probe) document.title = lage.tisch && amZug() ? '● Du bist am Zug' : 'Papiertisch';
+    if (!probe) document.title = lage.tisch && amZug() ? '● Du bist am Zug' : 'Tafelrunde';
   }
   const zugtext = () => zug.start ? (amZug() ? 'Du beginnst' : `${dranname()} beginnt`) : amZug() ? 'Du bist am Zug' : `${dranname()} ist am Zug`;
   const lageVon = p => p !== platz && !probe && !da[p] ? mit[p] || namen[p] ? 'nicht verbunden' : 'frei' : istRaus(p) ? 'ausgeschieden' : '';
@@ -803,7 +860,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   function nimmRunde(neu) {
     const n = runde.n; runde = neu; if (runde.modus !== ich.modus) setzeModus(runde.modus);
     if (n !== runde.n) {
-      for (const p of PLAETZE) if (p > runde.n) { delete mit[p]; delete namen[p]; pfeile[p] = []; zeiger[p] = null; }
+      for (const p of PLAETZE) if (p > runde.n) { delete mit[p]; delete namen[p]; delete fremdeFriedhoefe[p]; pfeile[p] = []; zeiger[p] = null; }
       if (blick > runde.n || blick === platz) blickAuf(andere()[0]); if (!viele() && S.gross) S.gross = false; blickAuf(blick); if (zug.platz > runde.n) reicheZug({ platz: 1, start: zug.start, erster: 1 }); einladetext();
     }
     planStand = ''; werkzeug(); anzeigen(); sichern();
@@ -839,7 +896,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
     clearTimeout(partieUhr); gefragtSeit = 0; partieknopf(); for (const p of PLAETZE) vergiss(p);
     for (const p of [ich, ...Object.values(mit)]) Object.assign(p, { leben: MODI[ich.modus].leben, gift: 0, kommandeur: [0, 0, 0, 0] });
     if (runde.raus.length && start.nr > zug.nr) runde = { ...runde, raus: start.raus || [], nr: runde.nr + 1 };
-    marken.waehleAb(); marken.raeumeAb(); wuerfel.neu(); marken.vergissSchritte(); for (const p of PLAETZE) markiere(p, null);
+    ablage.leere(); ablageGegner?.leere(); marken.waehleAb(); marken.raeumeAb(); wuerfel.neu(); marken.vergissSchritte(); for (const p of PLAETZE) markiere(p, null);
     notiz('Nächste Partie'); setzeZug({ platz: start.erster, nr: start.nr, start: true, erster: start.erster });
     melde(); anzeigen(); werkzeug();
   }
@@ -914,7 +971,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   function setzeModus(m) {
     if (m === ich.modus) return; const anfang = ich.leben === MODI[ich.modus].leben; ich.modus = runde.modus = m; if (anfang || solo) { ich.leben = MODI[m].leben; vergiss(platz); }
     ich.zonen = !ich.matte && ich.gemessen && !erledigt[zk('eigen')] ? passendeZonen(m, ich.mass) : lies(zk('zonen'), kopie(VORLAGEN[m]));
-    S.wahl = -1; planStand = ''; notiz(`Modus: ${MODI[m].name}`);
+    S.anpassen = S.vorZonen = null; S.wahl = -1; planStand = ''; notiz(`Modus: ${MODI[m].name}`);
     // Der Gastgeber gibt den Modus vor: ein nur vorgeschlagenes Deck durch das passende ersetzen
     if (!probe && !EINGEBETTET && !deckFest && deck?.modus !== m) { const d = Decks.vorschlag(m); if (d) nimmDeck(d); }
   }
@@ -922,9 +979,9 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   if (ich.gemessen && !ich.matte && !erledigt[zk('eigen')]) ich.zonen = passendeZonen(ich.modus, ich.mass); // Zonen aus älteren Versionen waren oft kleiner als die Karten
   const SCHRITTE = [
     { name: 'Kamera verbinden', fertig: () => lage.kam, text: () => lage.handy ? 'Dein Handy ist verbunden. Tippe dort auf „Kamera starten“.' : 'Dein Handy filmt den Tisch, hier siehst du das Bild.', tun: ['Kamera verbinden', () => $('dialog').showModal()] },
-    { name: 'Leeren Tisch zeigen', ort: 'ecken', fertig: () => er.bereit, text: () => 'Räum den Tisch leer, auch Hände und Würfel. Liegt mehr im Bild als dein Spielfeld, zieh den gelben Rahmen passend.', tun: ['Tisch ist leer, merken', leerMerken] },
+    { name: 'Leeren Tisch zeigen', ort: 'ecken', fertig: () => er.bereit, text: () => 'Räum den Tisch leer, auch Hände und Würfel. Liegt mehr im Bild als dein Spielfeld, zieh den gelben Rahmen passend.', tun: ['Tisch ist leer, merken', leerMerken], auch: ['Karten liegen schon', () => { if (video.eigen.readyState < 2) return; anpassenAn(); zeige('zonen'); anleitung(); }] },
     { name: 'Feld neu ausrichten', zwischendurch: true, ort: 'karten', fertig: () => er.gestoert < 9, text: () => 'Das Bild passt nicht mehr, vermutlich hat sich die Kamera bewegt. Lass die Karten liegen.', tun: ['Kamera verrutscht', neuAusrichten] },
-    { name: 'Erste Karte hinlegen', ort: 'karten', fertig: () => ich.matte || ich.gemessen, text: () => 'Leg eine einzelne Karte hin und nimm die Hand weg. Kartengröße und Zonen stellen sich danach von selbst ein.' },
+    { name: 'Erste Karte hinlegen', ort: 'karten', fertig: () => ich.matte || ich.gemessen, text: () => S.viele ? 'Die Kartengröße wird an den liegenden Karten gemessen. Dauert das länger, leg eine Karte frei hin, sodass sie keine andere berührt.' : 'Leg eine einzelne Karte hin und nimm die Hand weg. Kartengröße und Zonen stellen sich danach von selbst ein.' },
     ...(EINGEBETTET ? [] : [{ name: 'Deck wählen', ort: 'karten', fertig: () => deckDa() || erledigt.deck, text: () => 'Danach erkennt die App deine Karten von selbst. Du musst sie nicht einzeln auflegen oder zuordnen.', tun: ['Deck wählen', () => zeigeDeck()], ohne: haken('deck') }]),
     ...(solo ? [] : [{ name: 'Mikrofon und Webcam', fertig: () => !!ton || !!hoer.weg, text: () => tonFehler ? 'Der Browser hat das Mikrofon nicht freigegeben. Erlaube es über das Symbol links neben der Adresse und versuch es noch einmal.' : 'Damit ihr euch hört und seht wie am selben Tisch.', tun: ['Beides einschalten', async () => { await tonAn(); if (ton && !gesichtAn()) $('gesicht').click(); }], auch: ['Nur Mikrofon', tonAn], ohne: () => { hoerMerken({ weg: true }); anleitung(true); } }]),
     ...(solo || platz === 2 ? [] : [{ name: 'Mitspieler einladen', fertig: () => viele() ? andere().every(p => mit[p]) : lage.tisch, text: () => !viele() ? 'Dein Tisch ist bereit. Schick deinem Mitspieler den Link.' : `${1 + Object.keys(mit).length} von ${runde.n} sind da. Schick allen denselben Link.`, tun: ['Mitspieler einladen', () => $('einladedialog').showModal()],
@@ -962,7 +1019,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   $('gesicht').addEventListener('click', () => { if (gesichtAn()) hoerMerken({ gesicht: false }); }, true); // vor dem Ausschalten
   const status = () => {
     gesicht?.male();
-    $('netzstatus').textContent = (probe ? 'Probetisch mit simulierter Kamera und erfundenen Karten' : solo ? `Allein testen · Kamera ${lage.kam ? 'läuft' : 'fehlt'}` : lage.fehler || (lage.peer !== 'bereit' ? 'Verbinde …' : viele() ? `${andere().filter(p => da[p]).length} von ${runde.n - 1} Mitspielern verbunden · Deine Kamera ${lage.kam ? 'läuft' : 'fehlt'}` : `Gegner ${lage.tisch ? 'verbunden' : 'fehlt'} · Deine Kamera ${lage.kam ? 'läuft' : 'fehlt'}`));
+    $('netzstatus').textContent = (probe ? 'Probetisch mit simulierter Kamera und erfundenen Karten' : solo ? `Allein testen · Kamera ${lage.kam ? 'läuft' : 'fehlt'}` : lage.fehler || (lage.peer !== 'bereit' ? 'Verbinde …' : viele() ? `${andere().filter(p => da[p]).length} von ${runde.n - 1} verbunden · Deine Kamera ${lage.kam ? 'läuft' : 'fehlt'}` : `Gegner ${lage.tisch ? 'verbunden' : 'fehlt'} · Deine Kamera ${lage.kam ? 'läuft' : 'fehlt'}`));
     $('messung').textContent = messung; $('messung').hidden = !messung;
     if (probe) return;
     $('dialoginfo').textContent = lage.kam ? '✓ Das Kamerabild kommt an.' : lage.fehler || (lage.handy ? '✓ Handy verbunden. Tippe dort jetzt auf „Kamera starten“.' : EINGEBETTET ? 'In der Vorschau geht nur die Kamera dieses Geräts.' : 'Warte auf dein Handy …');
@@ -991,7 +1048,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
   // Neu verbunden: alles schicken, was die anderen über mich wissen müssen
   function begruesse(p) {
     const an = d => netz.an(p, 'tisch', d); an({ t: 'stand', s: ich, zug, runde });
-    if (!letzteKarten) verschicke(); an(JSON.parse(letzteKarten)); for (const [id, u] of meineFotos) an({ t: 'foto', id, u }); if (zeiger[platz]) sendeZeiger(); an({ t: 'pfeile', l: pfeile[platz] }); an({ t: 'ton', an: !!ton });
+    if (!letzteKarten) verschicke(); an(JSON.parse(letzteKarten)); for (const [id, u] of meineFotos) an({ t: 'foto', id, u }); an({ t: 'friedhof', d: friedhofDaten() }); if (zeiger[platz]) sendeZeiger(); an({ t: 'pfeile', l: pfeile[platz] }); an({ t: 'ton', an: !!ton });
     if (bestellt === p) an({ t: 'bild', an: true });
   }
   function tischLink(p, an, umweg) {
@@ -1025,6 +1082,7 @@ async function spieltisch({ code, platz, name, modus, n = 2, probe, solo, deck =
         if (d.t === 'partie') partieNachricht(p, d);
         if (d.t === 'karten' && mit[p]) nimm(p, pruefeKarten(d));
         if (d.t === 'foto') nimmFoto(p, d.id, d.u);
+        if (d.t === 'friedhof') { fremdeFriedhoefe[p] = Friedhof.pruefe(d.d); friedhofFenster.neu(); }
         if (d.t === 'ping' && d.weg) { if (d.weg === p || zeiger[d.weg]?.p === p) markiere(d.weg, null); } // die eigene, oder eine auf dem eigenen Feld
         else if (d.t === 'ping' && PLAETZE.includes(d.p) && d.p !== p && Number.isFinite(d.x) && Number.isFinite(d.y)) markiere(p, { p: d.p, x: zahl(d.x, 0, 1, 0), y: zahl(d.y, 0, 1, 0), id: Number.isInteger(d.id) ? d.id : null });
         if (d.t === 'wurf') { const w = d.art === 'w20'; zeigeWurf(nameVon(p), w ? 'w20' : 'muenze', w ? Math.round(zahl(d.wert, 1, 20, 1)) : d.wert ? 1 : 0, false, p); }

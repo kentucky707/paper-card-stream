@@ -1,4 +1,4 @@
-# Papiertisch
+# Tafelrunde
 
 Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite ohne eigenen Server.
 
@@ -18,7 +18,7 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 
 **Feld einrichten („Mein Feld“):**
 1. Feld: Ohne Matte ist das ganze Kamerabild dein Feld. „Bild drehen“ dreht das Kamerabild in Vierteldrehungen (hochkant ankommende Bilder werden automatisch quer gelegt), Ecken, Kanten, Mittelpunkt und „Feld ±1°“ richten das Feld genau aus. Danach leeres Feld und Kartengröße neu erfassen. Mit gedruckter Matte oder Eckmarkern richtet es sich selbst aus.
-2. Zonen: richten sich nach der gemessenen Kartengröße. Verschieben an der Fläche, Größe ändern an allen Ecken und Kanten, dazu umbenennen, ausblenden, neue anlegen.
+2. Zonen: richten sich nach der gemessenen Kartengröße. Verschieben an der Fläche, Größe ändern an allen Ecken und Kanten, dazu umbenennen, ausblenden, neue anlegen. „An Karten anpassen“ legt die Zonen um die Karten, die schon auf dem Tisch liegen, und lässt sie folgen, bis du selbst eine Zone ziehst oder zum Tisch wechselst. Der Kartenrücken am Rand wird zur Bibliothek, daneben liegen Friedhof und Exil, die Kartenarten aus dem Deck benennen die Reihen. Stimmt eine Zuordnung nicht, die Zone antippen und „Platz tauschen mit …“ wählen. „Vorherige Zonen“ nimmt das Anpassen zurück. Der Tisch muss dafür nicht leer sein: In der Anleitung gibt es dazu „Karten liegen schon“.
 3. Karten: leeres Feld merken, ohne Matte einmal eine einzelne Karte hinlegen (Maßstab), Deck wählen.
 
 **Meine Decks:** eigener Reiter „Decks“, auf der Startseite und während der Partie. Links steht die Liste, daneben das geöffnete Deck. „Auswählen“ nimmt ein Deck ins Spiel, ein neu gespeichertes Deck ersetzt das laufende nicht. Decklisten mit Namen und Spielart speichern. Karten kommen einzeln über die Suche oder als eingefügte Textliste dazu, je Karte lassen sich Menge und gedruckte Ausgabe (Scryfall) wählen. Auf der Startseite ist das zuletzt gespielte Deck der gewählten Spielart vorausgewählt, im Spiel wechselst du es im Reiter „Decks“. Die Decks liegen nur im Speicher dieses Browsers. „Per Kamera einlesen“ erkennt einzelne Karten über das gekoppelte Handy oder die Kamera des Geräts, ohne Kosten und ohne Bilder zu verschicken. Neue Sets kennt es erst, wenn `werkzeug/verzeichnis.py` neu gelaufen ist. Gelöschte Decks bleiben 30 Tage im Papierkorb. Auf Wunsch hält die App in Chrome und Edge eine selbst gewählte Sicherungsdatei aktuell, zum Beispiel im OneDrive-Ordner, und liest sie beim Start ein. Je Deck gewinnt die neuere Fassung, bei widersprüchlichen Änderungen bleiben beide. „Exportieren“ und „Importieren“ übertragen sie als Datei auf ein anderes Gerät oder sichern sie.
@@ -28,6 +28,8 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 **Tokens und Counter:** Unter „Tokens und Counter“ legst du virtuelle Tokens auf dein Feld, vorgeschlagen passend zum geladenen Deck oder über die Suche (Bilder von Scryfall), auch als Kopie einer liegenden Karte. Karte oder Token antippen, um Counter aufzulegen. Counter wandern mit der erkannten Karte mit und verschwinden, wenn sie länger als etwa eineinhalb Minuten nicht mehr daliegt. Tokens weichen echten Karten aus. Schneller geht es am Rechner: Maus auf Token oder Karte, dann T tappen, + und − für +1/+1, C Counter-Auswahl, L letzter Counter noch einmal, K Kopie als Token, Entf entfernen, Strg+Z rückgängig, ? Übersicht. Strg oder Umschalt und Klick wählt mehrere aus. Rechtsklick (am Touchscreen lange drücken) auf eine freie Stelle legt genau dort ein Token an, Rechtsklick auf eine Karte zeigt ihre Aktionen. Am Handy stehen dieselben Aktionen im Menü der Karte. Die App rechnet und prüft nichts. Die Zeichen auf den Countern sind eigene Zeichnungen, weil Wizards die Verwendung seiner Symbole in Fanprojekten nicht erlaubt.
 
 **Tisch:** Oben liegt das Feld des Gegenübers, unten das eigene, die Kreaturen beider Seiten treffen sich in der Mitte. Dazwischen stehen Namen, Lebenspunkte und wer am Zug ist. „Eigenes Feld zeigen“ unter „Anzeige“ blendet die untere Hälfte aus, dann wird das Feld des Gegenübers größer. Eine eigene Karte antippen öffnet Counter und Tokens.
+
+**Friedhof durchsuchen:** Friedhof antippen, den eigenen oder den eines Mitspielers. Die Kamera sieht nur die oberste Karte, deshalb merkt sich die App jede Karte, die dort zu sehen war. Eine Karte verlässt die Liste, wenn die Karte darunter wieder freiliegt oder wenn sie woanders auf dem Tisch liegt und laut Deckliste kein weiteres Exemplar übrig ist. Ist das nicht eindeutig, fragt die App den Besitzer. Legst du mehrere Karten auf einmal ab, sieht die App nur die oberste: die übrigen unter „Fehlt eine Karte?“ nachtragen. Von Hand entfernen und zurücklegen geht im selben Fenster. „Nächste Partie“ leert die Liste. Die Zone wird am Namen „Friedhof“ erkannt. Code: `friedhof.js`.
 
 **Pfeile:** Mit der Maus von einer Karte zu einer anderen oder zu einem Namen ziehen. Am Touchscreen vorher „Pfeil ziehen“ wählen. Beide sehen die Pfeile. Antippen oder dieselbe Strecke noch einmal ziehen entfernt einen Pfeil, beim Zugwechsel verschwinden alle. Sie zeigen nur, die App wertet sie nicht aus.
 
@@ -54,6 +56,7 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 | Datei | Aufgabe |
 |---|---|
 | `geo.js` | Zonenvorlagen, Entzerrung, Anordnung der Kacheln |
+| `zonenlage.js` | Legt die Zonen nach den liegenden Karten |
 | `bild.js` | Zeichnet das entzerrte Bild (WebGL) |
 | `erkennung.js` | Findet Karten und vergleicht sie mit dem Deck |
 | `karten.js` | Deckliste und Kartenbilder von Scryfall |

@@ -215,7 +215,7 @@ const Decks = (() => {
   };
   $('deckexport').onclick = () => {
     const l = liste(), u = URL.createObjectURL(new Blob([alsText({ decks: l, korb: [] })], { type: 'application/json' }));
-    el('a', { href: u, download: 'papiertisch-decks.json' }).click(); setTimeout(() => URL.revokeObjectURL(u), 10000); schreibe('decks-export', Date.now()); zeigeSchutz();
+    el('a', { href: u, download: 'tafelrunde-decks.json' }).click(); setTimeout(() => URL.revokeObjectURL(u), 10000); schreibe('decks-export', Date.now()); zeigeSchutz();
     melde(`${l.length === 1 ? 'Ein Deck' : `${l.length} Decks`} als Datei gesichert. Am anderen Gerät öffnest du sie hier mit „Importieren“.`);
   };
   $('deckimport').onclick = () => $('deckdatei').click();

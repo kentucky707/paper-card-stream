@@ -23,7 +23,7 @@ class Probetisch {
     const S = 4, aus = []; this.probe = true;
     for (const d of this.alle()) {
       const k = Object.assign(document.createElement('canvas'), { width: 63 * S, height: 88 * S }), c = k.getContext('2d'); c.scale(S / 3, S / 3); this.karte(c, 0, 0, d);
-      aus.push({ name: d[0], img: k.toDataURL('image/jpeg', 0.9), m: merkmalAusBild(k) });
+      aus.push({ name: d[0], typ: { Kreatur: 'Creature', Artefakt: 'Artifact', Verzauberung: 'Enchantment', Land: 'Land', 'Legendäre Kreatur': 'Legendary Creature', Spontanzauber: 'Instant' }[d[2]], img: k.toDataURL('image/jpeg', 0.9), m: merkmalAusBild(k) });
     }
     return aus;
   }

@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
-<title>Papiertisch</title>
-<meta name="claude:search" content="Papiertisch ist eine Oberfläche, um Sammelkartenspiele mit echten Papierkarten aus der Ferne zu spielen. Eine Handykamera filmt die Spielmatte, das Bild wird entzerrt und nach Zonen geordnet angezeigt, dazu Lebenspunkte, Zeiger, Lupe und Zoneneditor. Ruhiger dunkler Spieltisch in Schiefer und Altgold.">
+<title>Tafelrunde</title>
+<meta name="claude:search" content="Tafelrunde ist eine Oberfläche, um Sammelkartenspiele mit echten Papierkarten aus der Ferne zu spielen. Eine Handykamera filmt die Spielmatte, das Bild wird entzerrt und nach Zonen geordnet angezeigt, dazu Lebenspunkte, Zeiger, Lupe und Zoneneditor. Ruhiger dunkler Spieltisch in Schiefer und Altgold.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="marken.css">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="tisch.css">
-<link rel="stylesheet" href="decks.css"><link rel="stylesheet" href="nachschlag.css"><link rel="stylesheet" href="wurf.css"><link rel="stylesheet" href="gesicht.css"><link rel="stylesheet" href="gesten.css"><script src="wurf.js" defer></script></head><body>
+<link rel="stylesheet" href="decks.css"><link rel="stylesheet" href="nachschlag.css"><link rel="stylesheet" href="wurf.css"><link rel="stylesheet" href="gesicht.css"><link rel="stylesheet" href="gesten.css"><link rel="stylesheet" href="friedhof.css"><script src="wurf.js" defer></script></head><body>
 
 <svg hidden xmlns="http://www.w3.org/2000/svg">
   <symbol id="z-tisch" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 12h18M7 7v2M12 7v2M7 15v2M12 15v2M17 15v2"/></symbol>
@@ -13,9 +13,9 @@
   <symbol id="z-counter" viewBox="0 0 24 24"><circle cx="9" cy="9" r="5.500"/><circle cx="15" cy="15" r="5.500"/><path d="M15 12.800v4.400M12.800 15h4.400"/></symbol>
   <symbol id="z-decks" viewBox="0 0 24 24"><path d="M9 3h10v14H9zM9 6H5v15h11v-4"/></symbol></svg>
 <main id="start" class="seite">
-  <header><strong>Papiertisch</strong><nav id="startreiter" class="reiter"><button type="button" data-zu="spielen" aria-current="true"><svg aria-hidden="true"><use href="#z-tisch"/></svg><span>Spielen</span></button><button type="button" data-zu="decks"><svg aria-hidden="true"><use href="#z-decks"/></svg><span>Decks</span></button></nav></header>
+  <header><strong>Tafelrunde</strong><nav id="startreiter" class="reiter"><button type="button" data-zu="spielen" aria-current="true"><svg aria-hidden="true"><use href="#z-tisch"/></svg><span>Spielen</span></button><button type="button" data-zu="decks"><svg aria-hidden="true"><use href="#z-decks"/></svg><span>Decks</span></button></nav></header>
   <div id="spielen">
-  <div class="titel"><h1>Papiertisch</h1><p>Mit echten Karten gegeneinander spielen, auch wenn ihr an verschiedenen Orten sitzt.</p></div>
+  <div class="titel"><h1>Tafelrunde</h1><p>Mit echten Karten gegeneinander spielen, auch wenn ihr an verschiedenen Orten sitzt.</p></div>
   <form id="startform">
     <div class="kasten"><h2 id="starttitel">Neues Spiel</h2>
     <p id="starttext" class="klein">Für Laptop oder Tablet. Dein Handy koppelst du danach als Kamera.</p>
@@ -49,7 +49,7 @@
 </main>
 
 <main id="tisch" hidden>
-  <header><strong>Papiertisch</strong><nav id="reiter" class="reiter"><button data-sicht="gegner"><svg aria-hidden="true"><use href="#z-tisch"/></svg><span>Tisch</span></button><button data-sicht="eigen"><svg aria-hidden="true"><use href="#z-feld"/></svg><span>Mein Feld</span></button><button data-sicht="eigen" data-eigen="marken"><svg aria-hidden="true"><use href="#z-counter"/></svg><span>Tokens und Counter</span></button><button data-sicht="decks"><svg aria-hidden="true"><use href="#z-decks"/></svg><span>Decks</span></button></nav>
+  <header><strong>Tafelrunde</strong><nav id="reiter" class="reiter"><button data-sicht="gegner"><svg aria-hidden="true"><use href="#z-tisch"/></svg><span>Tisch</span></button><button data-sicht="eigen"><svg aria-hidden="true"><use href="#z-feld"/></svg><span>Mein Feld</span></button><button data-sicht="eigen" data-eigen="marken"><svg aria-hidden="true"><use href="#z-counter"/></svg><span>Tokens und Counter</span></button><button data-sicht="decks"><svg aria-hidden="true"><use href="#z-decks"/></svg><span>Decks</span></button></nav>
     <span id="netzstatus" role="status"></span><button id="hilfe" class="still">Anleitung</button><button id="koppeln" class="still">Kamera verbinden</button><button id="einladen" class="still">Mitspieler einladen</button></header>
   <section id="mitte">
     <div id="anleitung" hidden></div>
@@ -137,7 +137,7 @@
   <div class="reihe"><button class="haupt">Merken</button><button type="button" id="verdeckt">Verdeckte Karte</button><button type="button" id="kartenzu">Abbrechen</button></div></form></dialog>
 
 <script src="vendor/cv.js"></script><script src="vendor/aruco.js"></script><script src="vendor/peerjs.min.js"></script><script src="vendor/qrcode.js"></script>
-<script src="config.js"></script><script src="geo.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="wuerfel.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="sicherung.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="geraete.js"></script><script src="gesicht.js"></script><script src="gesten.js"></script><script src="pfeile.js"></script><script src="fokus.js"></script><script src="app.js"></script>
+<script src="config.js"></script><script src="geo.js"></script><script src="zonenlage.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="wuerfel.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="sicherung.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="geraete.js"></script><script src="gesicht.js"></script><script src="gesten.js"></script><script src="pfeile.js"></script><script src="fokus.js"></script><script src="friedhof.js"></script><script src="app.js"></script>
 <script src="nachschlag.js"></script>
 <script src="marken.js"></script>
 </body></html>
