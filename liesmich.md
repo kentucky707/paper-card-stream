@@ -35,8 +35,6 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 
 **Videochat:** Der letzte Schritt der Einrichtung schaltet Mikrofon und Webcam ein, in der Seitenleiste lassen sie sich einzeln umschalten. Ohne deinen Klick bleibt beides aus. Lädst du die Seite im selben Spiel neu, gilt deine letzte Wahl weiter. Gefilmt wird mit der Webcam des Spielgeräts, das Handy filmt weiter den Tisch. Das Bild sitzt in der Seitenleiste und verdeckt keine Karten. Du kannst es frei verschieben, an der Ecke vergrößern, wieder an den Rand setzen oder ausblenden. Ausgeblendet wird es auch nicht übertragen. Es ist auf 480 × 360 Bildpunkte, 15 Bilder und 200 kbit pro Sekunde begrenzt, damit das Tischbild Vorrang behält. Unter „Webcam und Mikrofon wählen“ legst du fest, welche Geräte benutzt werden. Die App merkt sich die Wahl und wechselt nie von selbst auf ein anderes Gerät. Fehlt die gewählte Webcam, wartet sie darauf und meldet das.
 
-**Würfel auf Karten:** Liegt ein sechsseitiger Würfel mit Augen auf einer erkannten Karte, zeigt die App seine Zahl bei beiden als Counter, zunächst als +1/+1. Karte antippen ändert Art oder Zahl, „Kein Würfel“ nimmt eine falsche Lesung weg. Was sich nicht ablesen lässt, etwa ein Würfel mit Ziffern, erscheint als „?“.
-
 **Karten groß sehen:** Mit der Maus über einer Karte erscheint sie groß, nur für dich (abschaltbar unter „Anzeige“). Hältst du sie gedrückt, sehen sie beide groß und hervorgehoben, bis du loslässt. Übertragen wird nur die Kennung der Karte, das Gegenüber sieht also nie mehr als auf seinem Spielbrett.
 
 **Fingergesten:** „Fingergesten einschalten“ in der Seitenleiste, dazu muss die Webcam laufen. Zeigefinger und Daumen zum Ring schließen, die anderen Finger strecken und etwa zwei Sekunden in die Webcam halten beendet deinen Zug. Auf dem Tisch füllt sich dabei ein Ring, wer die Hand vorher senkt, bricht ab. Gesucht wird nur im eigenen Zug. Die Bilder werden dafür nur in deinem Browser ausgewertet. Beim ersten Einschalten lädt die App rund 19 MB, danach liegen sie im Speicher des Browsers. Die Tischkamera wird nicht benutzt, weil sich dort Daumen und Zeigefinger bei jedem Griff nach einer Karte berühren.
@@ -60,7 +58,6 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 | `bild.js` | Zeichnet das entzerrte Bild (WebGL) |
 | `erkennung.js` | Findet Karten und vergleicht sie mit dem Deck |
 | `karten.js` | Deckliste und Kartenbilder von Scryfall |
-| `wuerfel.js` | Liest echte Würfel auf Karten als Counter ab |
 | `marken.js` | Virtuelle Tokens und Counter, Tastenkürzel |
 | `fokus.js` | Karte groß sehen und dem Gegenüber zeigen |
 | `decks.js` | „Meine Decks“: speichern, auswählen, Export und Import |
