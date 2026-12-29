@@ -47,6 +47,7 @@ const Fokus = (() => {
       const rechts = x < f.left + f.width / 2, oben = Math.max(8, Math.min(innerHeight - gross.offsetHeight - 8, f.top + 8)); Object.assign(gross.style, { left: rechts ? 'auto' : Math.max(8, f.left + 8) + 'px', right: rechts ? Math.max(8, innerWidth - f.right + 8) + 'px' : 'auto', top: oben + 'px' });
     }
     return {
+      loslassen: stopp,
       male, haelt: () => !!halte, maus: () => maus && maus.art !== 'touch' ? { clientX: maus.x, clientY: maus.y } : null,
       nimm: d => { if (d.weg) sein = null; else if ([1, 2].includes(d.p) && Number.isInteger(d.id)) sein = { p: d.p, id: d.id, bis: Date.now() + ABLAUF }; }, // läuft ab, falls das Ende verloren geht
     };

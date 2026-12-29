@@ -84,7 +84,8 @@ const istKonvex = p => {
 };
 
 // Kacheln für die aufbereitete Ansicht: Spielfelder groß übereinander, Stapel in einer Spalte rechts.
-function kacheln(zonen, W, H, mass = MATTE, luecke = 10, kopf = 24) {
+// daneben: Platz in Millimetern, der rechts neben den Spielfeldern für Tokens frei bleiben soll
+function kacheln(zonen, W, H, mass = MATTE, luecke = 10, kopf = 24, daneben = 0) {
   const felder = zonen.filter(z => z.art === 'feld'), stapel = zonen.filter(z => z.art !== 'feld');
   const aus = [], verh = z => (z.w * mass.b) / (z.h * mass.h);
   let sb = 0;
@@ -101,11 +102,11 @@ function kacheln(zonen, W, H, mass = MATTE, luecke = 10, kopf = 24) {
   if (felder.length) {
     const fb = W - sb, fest = felder.length * kopf + (felder.length - 1) * luecke;
     const summe = felder.reduce((s, z) => s + fb / verh(z), 0);
-    const k = Math.min(1, (H - fest) / summe);
+    const jeMm = Math.max(...felder.map(z => 1 / (z.w * mass.b))), k = Math.min(1 / (1 + daneben * jeMm), (H - fest) / summe);
     let y = Math.max(0, (H - fest - summe * k) / 2);
     for (const z of felder) {
       const w = fb * k, h = w / verh(z);
-      aus.push({ z, x: (fb - w) / 2, y: y + kopf, w, h });
+      aus.push({ z, x: Math.max(0, Math.min((fb - w) / 2, fb - w - daneben * jeMm * fb * k)), y: y + kopf, w, h });
       y += h + kopf + luecke;
     }
   }

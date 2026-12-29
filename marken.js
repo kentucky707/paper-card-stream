@@ -73,7 +73,7 @@ function auflage(k, b) {
 /* ---------- Prüfen: Daten vom Gegenüber und aus dem Speicher ---------- */
 const kurz = (s, n) => typeof s === 'string' ? s.trim().slice(0, n) : '', ganz = (v, a, b, d) => Number.isInteger(v) ? Math.min(b, Math.max(a, v)) : d;
 const pruefeListe = m => (Array.isArray(m) ? m : []).slice(0, 30).filter(q => Array.isArray(q) && kurz(q[0], 24) && Number.isInteger(q[1]) && q[1] > 0 && q.length === 2).map(q => [kurz(q[0], 24), Math.min(999, q[1])]);
-const zusatz = k => ({ m: pruefeListe(k?.m), n: ganz(k?.n, 1, 999, 1), token: !!k?.token, wert: kurz(k?.wert, 9) });
+const zusatz = k => ({ m: pruefeListe(k?.m), n: ganz(k?.n, 1, 999, 1), token: !!k?.token, wert: kurz(k?.wert, 9), tokenplatz: k?.token && ['k', 'l'].includes(k.tokenplatz) ? k.tokenplatz : null });
 const pruefeToken = t => t && Number.isFinite(t.x) && Number.isFinite(t.y) && kurz(t.name, 100) ? { name: kurz(t.name, 100), img: BILD_OK.test(t.img || '') ? t.img : null, x: Math.min(1, Math.max(0, t.x)), y: Math.min(1, Math.max(0, t.y)), getappt: !!t.getappt, kreatur: !!t.kreatur, fest: !!t.fest, ...zusatz(t), token: true } : null;
 
 /* ---------- Tokens bei Scryfall ---------- */
@@ -103,17 +103,29 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
   let nr = 0; for (const t of M.tokens) t.id = --nr; // Tokens tragen negative Kennungen, erkannte Karten positive
   const X = { stand: 0, spieler: () => M.spieler, leer: () => !M.tokens.length && !M.karten.length && !M.spieler.length };
   // Rückgängig: Vor jeder Änderung von Hand wird der Stand davor aufgehoben
+  let ziel = null; X.wahl = new Set();
   let letzter = JSON.stringify(M); const frueher = [];
-  const sag = () => { const s = JSON.stringify(M); if (s !== letzter) { frueher.push(letzter); if (frueher.length > 50) frueher.shift(); letzter = s; } X.stand++; merke(M); geaendert(); };
+  // Auf den Token-Plätzen liegen gleiche Tokens immer als ein Stapel, getappte daneben
+  const sorte = t => JSON.stringify([t.name, t.img, t.wert]), zustand = t => JSON.stringify([t.getappt, t.m.map(q => q.join()).sort()]);
+  function ordne() {
+    const da = new Map(), reihe = []; for (const t of M.tokens) if (t.tokenplatz) {
+      const k = t.tokenplatz + sorte(t), gleich = da.get(k + zustand(t)); if (!reihe.includes(k)) reihe.push(k);
+      if (!gleich) da.set(k + zustand(t), t); else { gleich.n = Math.min(999, gleich.n + t.n); ersetzt(t.id, gleich.id); }
+    }
+    const wo = t => reihe.indexOf(t.tokenplatz + sorte(t));
+    M.tokens = [...[...da.values()].sort((a, b) => wo(a) - wo(b) || a.getappt - b.getappt || a.m.length - b.m.length || (zustand(a) < zustand(b) ? -1 : 1)), ...M.tokens.filter(t => !t.tokenplatz)];
+  }
+  const ersetzt = (alt, neu) => { if (X.wahl.delete(alt)) X.wahl.add(neu); if (ziel) ziel.ids = [...new Set(ziel.ids.map(i => i === alt ? neu : i))]; };
+  const sag = () => { ordne(); const s = JSON.stringify(M); if (s !== letzter) { frueher.push(letzter); if (frueher.length > 50) frueher.shift(); letzter = s; } X.stand++; merke(M); geaendert(); };
   const still = () => { X.stand++; merke(M); letzter = JSON.stringify(M); }; // Änderungen der App selbst, etwa Ausweichen, sind kein eigener Schritt
   const r3 = n => Math.round(n * 1000) / 1000;
-  X.tokens = () => M.tokens.map(t => ({ id: t.id, name: t.name, img: t.img, getappt: t.getappt, x: r3(t.x), y: r3(t.y), w: t.getappt ? Math.PI / 2 : 0, lage: 0, m: t.m, n: t.n, wert: t.wert, token: true }));
+  X.tokens = () => M.tokens.map(t => ({ id: t.id, name: t.name, img: t.img, getappt: t.getappt, x: r3(t.x), y: r3(t.y), w: t.getappt ? Math.PI / 2 : 0, lage: 0, m: t.m, n: t.n, wert: t.wert, token: true, ...(t.tokenplatz && { tokenplatz: t.tokenplatz }) }));
   const belegt = k => k.m.length;
   X.counter = id => { const k = M.karten.find(k => k.id === id); return k ? k.m : []; };
 
   // Freie Stelle suchen: erst in der passenden Zone, dann in den übrigen großen Zonen
   const flaeche = k => { const q = k.getappt; return [(q ? 88 : 63) / 2, (q ? 63 : 88) / 2]; };
-  const hindernisse = ohne => [...er.spuren.map(s => ({ x: s.x, y: s.y, f: flaeche(s) })), ...M.tokens.filter(t => t !== ohne).map(t => ({ x: t.x * ich.mass.b, y: t.y * ich.mass.h, f: flaeche(t) }))];
+  const hindernisse = ohne => [...er.spuren.map(s => ({ x: s.x, y: s.y, f: flaeche(s) })), ...M.tokens.filter(t => t !== ohne && !t.tokenplatz).map(t => ({ x: t.x * ich.mass.b, y: t.y * ich.mass.h, f: flaeche(t) }))];
   function platz(t) {
     const { b, h } = ich.mass, H = hindernisse(t), [u, v] = flaeche(t), felder = ich.zonen.filter(z => !z.aus && z.art === 'feld'), wunsch = t.kreatur ? /kreatur/i : /artefakt|verzauber|andere|bleibend/i;
     const mitte = [Math.min(b - u, Math.max(u, b / 2)), Math.min(h - v, Math.max(v, h / 2))];
@@ -138,16 +150,16 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
       if (!er.spuren.length && k.id === null) continue; k.weg ||= jetzt;
       if (jetzt - k.weg > (k.id === null ? 600000 : 95000)) { M.karten.splice(M.karten.indexOf(k), 1); neu = true; if (k.m.length) notiz(`Counter entfernt, Karte liegt nicht mehr da: ${k.name || 'unbenannte Karte'} (${text(k.m)})`); }
     }
-    for (const t of M.tokens) if (!t.fest) { const [u, v] = flaeche(t); // selbst übereinandergelegte Tokens bleiben liegen
+    for (const t of M.tokens) if (!t.fest && !t.tokenplatz) { const [u, v] = flaeche(t); // selbst übereinandergelegte Tokens bleiben liegen
       if (er.spuren.some(s => { const f = flaeche(s), x = f[0] + u - Math.abs(s.x - t.x * b), y = f[1] + v - Math.abs(s.y - t.y * h); return !s.fehlt && x > 0 && y > 0 && x * y > 63 * 88 * 0.2; })) { const p = platz(t); if (p[2]) { [t.x, t.y] = p; neu = true; } } }
     if (neu) still();
   };
 
   /* Token auflegen */
   const ueberKarte = t => { const [u, v] = flaeche(t); return er.spuren.some(s => { const f = flaeche(s); return Math.abs(s.x - t.x * ich.mass.b) < f[0] + u && Math.abs(s.y - t.y * ich.mass.h) < f[1] + v; }); };
-  const lege = (t, n = 1, ort = null) => { // ort: gewünschte Stelle auf dem Feld, sonst sucht die App eine freie
+  const lege = (t, n = 1, ort = null) => { // ort: gewünschte Stelle auf dem Feld oder Token-Platz ('k', 'l'), sonst kommt es auf seinen Token-Platz
     if (M.tokens.length >= 60) return notiz('Mehr als 60 Tokens gehen nicht. Fass gleiche über „Anzahl“ zusammen.');
-    const k = { ...pruefeToken({ ...t, x: 0, y: 0, m: t.m || [], fest: false }), n, id: --nr }; [k.x, k.y] = ort || platz(k); M.tokens.push(k); if (ort) { X.bewege(k.id, ...ort); k.fest = ueberKarte(k); } notiz(`Token: ${n > 1 ? `${n} × ` : ''}${k.name}`); sag(); return k;
+    const k = { ...pruefeToken({ ...t, x: 0, y: 0, m: t.m || [], fest: false }), n, id: --nr, tokenplatz: Array.isArray(ort) ? null : t.tokenplatz || (t.kreatur ? 'k' : 'l') }; const dort = Array.isArray(ort); if (typeof ort === 'string') k.tokenplatz = ort; [k.x, k.y] = dort ? ort : platz(k); M.tokens.push(k); if (dort) { X.bewege(k.id, ...ort); k.fest = ueberKarte(k); } notiz(`Token: ${n > 1 ? `${n} × ` : ''}${k.name}`); sag(); return k;
   };
   const suche = el('input', { placeholder: 'z. B. Treasure oder Zombie', autocomplete: 'off', maxLength: 60 }), anzahl = el('input', { type: 'number', min: 1, max: 999, value: 1, inputMode: 'numeric' }), treffer = el('div', { className: 'tokenliste' }), info = el('p', { className: 'klein' }); info.setAttribute('role', 'status');
   const eigenName = el('input', { maxLength: 40, placeholder: 'Name', ariaLabel: 'Name des eigenen Tokens' }), eigenWert = el('input', { maxLength: 9, placeholder: 'z. B. 3/3', ariaLabel: 'Stärke und Widerstand' });
@@ -169,11 +181,11 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
   const waehler = dialog('tokendialog', 'Token auflegen', el('h2', { textContent: 'Token auflegen' }), ...(online ? [suchform, el('div', { className: 'schnell' }, kn('Aus meinem Deck', () => los(''), 'haupt'), ...SCHNELL.map(([q, d]) => Object.assign(kn(d && d !== q ? `${q === 'Day Night' ? 'Day/Night' : q}` : q, () => los(q)), { title: d || q }))), info, treffer] : []),
     el('form', { className: 'tokensuche', onsubmit: e => { e.preventDefault(); const name = eigenName.value.trim(); if (!name) return eigenName.focus(); const t = { name, wert: eigenWert.value, kreatur: !!eigenWert.value.trim() }; merkeToken(t); lege(t, online ? wieViele() : 1, stelle); eigenName.value = eigenWert.value = ''; waehler.close(); } }, el('label', {}, 'Eigenes Token ohne Bild', eigenName), el('label', {}, 'Werte', eigenWert), el('button', { textContent: 'Auflegen' })),
     kn('Schließen', () => waehler.close()));
-  X.token = (wo = null) => { stelle = Array.isArray(wo) ? wo : null; anzahl.value = 1; suche.value = ''; waehler.showModal(); if (online) zeigeDeck(); };
+  X.token = (wo = null) => { stelle = Array.isArray(wo) || typeof wo === 'string' ? wo : null; anzahl.value = 1; suche.value = ''; waehler.showModal(); if (online) zeigeDeck(); };
 
   /* Menü einer Karte, eines Tokens oder für den Spieler */
   // Gemeint sind immer Kennungen: negativ ein Token, positiv eine erkannte Karte, 'ich' der Spieler selbst
-  let ziel = null, zuletzt = '+1/+1'; const karte = dialog('markendialog', 'Counter');
+  let zuletzt = '+1/+1'; const karte = dialog('markendialog', 'Counter');
   const tokenVon = id => M.tokens.find(t => t.id === id), spurVon = id => er.spuren.find(s => s.id === id);
   const gibts = id => id === 'ich' || !!(id < 0 ? tokenVon(id) : spurVon(id));
   const listeVon = (id, anlegen) => {
@@ -181,19 +193,29 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
     let k = M.karten.find(k => k.id === id); const s = spurVon(id); if (!k && anlegen && s) M.karten.push(k = { id, name: s.name || '', x: s.x / ich.mass.b, y: s.y / ich.mass.h, m: [] }); // eine Karte ohne Counter hat noch keinen Eintrag
     return k?.m || [];
   };
-  function zaehle(ids, name, d) {
-    for (const id of ids) {
+  // Von einem Stapel ist immer ein Token gemeint, mit ganz = true alle. In einer Auswahl zählt jeder Stapel als Ganzes.
+  function trenne(t) {
+    t.n--; const neu = { ...t, m: t.m.map(q => [...q]), n: 1, id: --nr }; M.tokens.splice(M.tokens.indexOf(t) + 1, 0, neu);
+    if (!t.tokenplatz) X.bewege(neu.id, t.x + 16 / ich.mass.b, t.y + 12 / ich.mass.h); return neu.id;
+  }
+  const allein = (ids, ganz) => ganz || ids.length > 1 || X.wahl.has(ids[0]) ? ids : ids.map(id => { const t = tokenVon(id); return t?.n > 1 && M.tokens.length < 60 ? trenne(t) : id; });
+  const nimm = (ids, ganz) => { const l = allein(ids, ganz); if (ziel && ids === ziel.ids) ziel.ids = l; return l; }; // ein offenes Menü bleibt bei dem einen Token
+  function zaehle(ids, name, d, ganz) {
+    if (d < 0 && !ids.some(id => listeVon(id).some(q => q[0] === name))) return;
+    for (const id of ids = nimm(ids, ganz)) {
       const m = listeVon(id, d > 0), q = m.find(q => q[0] === name); if (q) q[1] = Math.min(999, q[1] + d); else if (d > 0 && m.length < 30) m.push([name, 1]);
       for (let i = m.length; i--;) if (m[i][1] < 1) m.splice(i, 1);
     }
     if (d > 0) zuletzt = name; M.karten = M.karten.filter(belegt); sag(); if (ids.includes('ich')) spielerNeu();
   }
   // Sind alle getappt, enttappt es alle, sonst tappt es die übrigen
-  function tappe(ids) { const l = ids.map(tokenVon).filter(Boolean), an = l.some(t => !t.getappt); for (const t of l) t.getappt = an; if (l.length) sag(); return l.length; }
+  function tappe(ids, ganz) { if (!ids.some(tokenVon)) return; const l = nimm(ids, ganz).map(tokenVon).filter(Boolean), an = l.some(t => !t.getappt); for (const t of l) t.getappt = an; sag(); }
   // Kopien liegen ungetappt und ohne Counter. Das gilt für Tokens, eigene Karten und Karten des Gegners.
-  function kopiere(l) { for (const k of l) lege({ name: k.name, img: k.img, wert: k.wert, kreatur: k.kreatur ?? true }, k.n || 1); }
+  function kopiere(l, ganz) { for (const k of l) lege({ name: k.name, img: k.img, wert: k.wert, kreatur: k.kreatur ?? k.tokenplatz !== 'l' }, ganz || l.length > 1 ? k.n || 1 : 1); }
   const vorlagen = ids => ids.map(id => id < 0 ? tokenVon(id) : spurVon(id)).filter(k => k?.name && (k.token || k.img));
-  function entferne(ids) { const n = M.tokens.length; M.tokens = M.tokens.filter(t => !ids.includes(t.id)); if (n !== M.tokens.length) sag(); return n - M.tokens.length; }
+  function entferne(ids, ganz) { ids = nimm(ids, ganz); const n = M.tokens.length; M.tokens = M.tokens.filter(t => !ids.includes(t.id)); if (n !== M.tokens.length) sag(); }
+  // Zwischen Token-Platz und Feld wechseln, ohne zu ziehen
+  function lagere(ids, ganz) { for (const t of nimm(ids, ganz).map(tokenVon).filter(Boolean)) if (t.tokenplatz) { t.tokenplatz = null; t.fest = false; [t.x, t.y] = platz(t); } else t.tokenplatz = t.kreatur ? 'k' : 'l'; sag(); }
   X.zurueck = () => {
     if (!frueher.length) return false; const vor = JSON.parse(frueher.pop()), jetzt = M.karten;
     M.tokens = vor.tokens; M.spieler = vor.spieler; M.karten = vor.karten.filter(k => k.id === null || spurVon(k.id) || jetzt.some(q => q.id === k.id)).map(k => { delete k.weg; return k; });
@@ -201,14 +223,15 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
     still(); geaendert(); spielerNeu(); if (karte.open) { ziel.ids = ziel.ids.filter(gibts); if (ziel.ids.length) male(); else karte.close(); } return true;
   };
   X.vergissSchritte = () => { frueher.length = 0; };
-  const aendere = (name, d) => { zaehle(ziel.ids, name, d); male(); };
+  const aendere = (name, d) => { zaehle(ziel.ids, name, d, ziel.ganz); male(); };
 
   /* Mehrere auswählen: am Rechner mit Strg oder Umschalt und Klick, sonst über das Menü */
-  X.wahl = new Set(); X.sammelt = false;
+  X.sammelt = false;
   const leiste = el('div', { id: 'wahlleiste', hidden: true }); document.getElementById('wahlleiste')?.remove(); document.body.append(leiste); leiste.setAttribute('role', 'toolbar'); leiste.setAttribute('aria-label', 'Ausgewählte Karten');
   const gewaehlt = () => { for (const id of X.wahl) if (!gibts(id)) X.wahl.delete(id); return [...X.wahl]; };
   function zeigeWahl() {
     const ids = gewaehlt(), tokens = ids.some(id => id < 0); X.stand++; wahlNeu(); leiste.hidden = !ids.length && !X.sammelt; if (leiste.hidden) return;
+    const w = innerWidth > 820 && document.getElementById('werkzeug')?.getBoundingClientRect(); Object.assign(leiste.style, w ? { top: Math.max(8, w.top - 8) + 'px', bottom: 'auto' } : { top: '', bottom: '' }); // verdeckt am Rechner nur die Knöpfe, nicht das eigene Feld
     const an = (t, f, title) => Object.assign(kn(t, f), { title, disabled: !ids.length }), jetzt = () => gewaehlt();
     leiste.replaceChildren(el('strong', { textContent: ids.length ? `${ids.length} ausgewählt` : 'Karten und Tokens antippen' }), ...(tokens ? [an('Tappen', () => tappe(jetzt()), 'T')] : []), an('+1/+1', () => zaehle(jetzt(), '+1/+1', 1), '+'), an('Counter …', () => X.menue(jetzt()), 'C'), an('Kopieren', () => kopiere(vorlagen(jetzt())), 'K'),
       ...(tokens ? [an('Entfernen', () => { entferne(jetzt()); zeigeWahl(); }, 'Entf')] : []), Object.assign(kn('Rückgängig', () => X.zurueck()), { title: 'Strg+Z' }), kn('Fertig', () => X.waehleAb(), 'haupt'));
@@ -225,14 +248,14 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
     const ids = ziel.ids, mehrere = ids.length > 1, id = ids[0], t = !mehrere && id < 0 ? tokenVon(id) : null, s = !mehrere && id > 0 ? spurVon(id) || ziel.s : null, spieler = id === 'ich';
     const name = mehrere ? `${ids.length} Karten` : t?.name || s?.name || (s ? 'Noch nicht erkannte Karte' : 'Counter auf dir'), img = t?.img || s?.img, tu = f => () => { f(); sag(); male(); };
     const stufe = (was, zahl, minus, plus, z) => el('div', { className: 'stufe' }, z, el('span', { textContent: was }), Object.assign(kn('−', minus), { ariaLabel: `${was} verringern` }), el('strong', { textContent: zahl }), Object.assign(kn('+', plus), { ariaLabel: `${was} erhöhen` }));
-    const kopie = kn(t ? 'Kopieren' : 'Als Token kopieren', () => { kopiere(vorlagen(ids)); karte.close(); }), sammeln = kn('Weitere auswählen', () => { karte.close(); X.sammelt = true; X.wahl.add(id); zeigeWahl(); }), weg = kn('Entfernen', () => { entferne(ids); if (X.wahl.size) zeigeWahl(); karte.close(); });
-    const tappen = kn(ids.some(i => tokenVon(i) && !tokenVon(i).getappt) ? 'Tappen' : 'Enttappen', () => { tappe(ids); male(); }, 'haupt');
+    const kopie = kn(t ? 'Kopieren' : 'Als Token kopieren', () => { kopiere(vorlagen(ids), ziel.ganz); karte.close(); }), sammeln = kn('Weitere auswählen', () => { karte.close(); X.sammelt = true; X.wahl.add(id); zeigeWahl(); }), weg = kn('Entfernen', () => { entferne(ids, ziel.ganz); if (X.wahl.size) zeigeWahl(); karte.close(); });
+    const tappen = kn(ids.some(i => tokenVon(i) && !tokenVon(i).getappt) ? 'Tappen' : 'Enttappen', () => { tappe(ziel.ids, ziel.ganz); male(); }, 'haupt');
     const tun = mehrere ? [...(ids.some(i => i < 0) ? [tappen] : []), kopie, ...(ids.some(i => i < 0) ? [weg] : [])]
-      : t ? [tappen, ...(t.n > 1 ? [kn('Eins abtrennen', () => { if (M.tokens.length < 60) t.n--; lege(t); male(); })] : []), kopie, weg, sammeln]
+      : t ? [tappen, kopie, kn(t.tokenplatz ? 'Aufs Feld legen' : 'Zum Token-Platz', () => { lagere(ziel.ids, ziel.ganz); male(); }), weg, sammeln]
       : s ? [...(s.name && s.img ? [kn('Gegner groß zeigen', () => { zeigeGegner(s.name); karte.close(); }), kopie] : []), kn(s.name ? 'Name korrigieren' : 'Karte benennen', () => { karte.close(); korrigiere(s); }), sammeln] : [];
     const summe = new Map(); for (const i of ids) for (const [n, z] of listeVon(i)) summe.set(n, [...(summe.get(n) || []), z]);
     const zahl = l => { const a = l.length < ids.length ? 0 : Math.min(...l), b = Math.max(...l); return a === b ? a : `${a}–${b}`; }, alt = karte.scrollTop;
-    karte.replaceChildren(el('div', { className: 'markenkopf' }, ...(img ? [el('img', { src: img, alt: name })] : []), el('div', {}, el('h2', { textContent: name }), ...(t?.wert && !img ? [el('p', { textContent: t.wert })] : []), el('div', { className: 'schnell' }, ...tun), ...(t ? [stufe('Anzahl', t.n, tu(() => { t.n = Math.max(1, t.n - 1); }), tu(() => { t.n = Math.min(999, t.n + 1); }), '')] : []),
+    karte.replaceChildren(el('div', { className: 'markenkopf' }, ...(img ? [el('img', { src: img, alt: name })] : []), el('div', {}, el('h2', { textContent: name }), ...(t?.wert && !img ? [el('p', { textContent: t.wert })] : []), ...(t?.n > 1 ? [el('div', { className: 'verbund', role: 'group', ariaLabel: 'Wofür die Aktionen gelten' }, ...[['Ein Token', false], [`Ganzer Stapel (${t.n})`, true]].map(([was, g]) => { const k = kn(was, () => { ziel.ganz = g; male(); }); k.setAttribute('aria-pressed', !!ziel.ganz === g); return k; }))] : []), el('div', { className: 'schnell' }, ...tun), ...(t ? [stufe('Anzahl', t.n, tu(() => { t.n = Math.max(1, t.n - 1); }), tu(() => { t.n = Math.min(999, t.n + 1); }), el('i'))] : []),
       ...[...summe].map(([n, l]) => stufe(n, zahl(l), () => aendere(n, -1), () => aendere(n, 1), chip(n))))),
       el('h3', { textContent: 'Counter auflegen' }), ...(spieler ? [raster(FUER_SPIELER), el('p', { className: 'klein', textContent: 'Gift zählst du wie bisher rechts bei deinen Lebenspunkten.' })] : [raster(FUER_KARTEN), el('h3', { textContent: 'Fähigkeiten als Counter' }), raster(SCHLUESSELWORT)]), freiform,
       el('div', { className: 'schnell' }, Object.assign(kn('Rückgängig', () => X.zurueck()), { disabled: !frueher.length, title: 'Strg+Z' }), kn('Fertig', () => karte.close(), 'haupt')));
@@ -246,7 +269,7 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
   const rueckeZurecht = () => { if (feldmenue.open) Object.assign(feldmenue.style, { left: Math.max(8, Math.min(punkt.x, innerWidth - feldmenue.offsetWidth - 8)) + 'px', top: Math.max(8, Math.min(punkt.y, innerHeight - feldmenue.offsetHeight - 8)) + 'px' }); };
   new ResizeObserver(rueckeZurecht).observe(feldmenue);
   const oeffneBei = (e, ...inhalt) => { punkt = { x: e.clientX, y: e.clientY }; feldmenue.replaceChildren(...inhalt); feldmenue.showModal(); rueckeZurecht(); };
-  // z: Karte unter dem Zeiger wie bei den Tasten oder null, ort: Stelle auf dem eigenen Feld oder null
+  // z: Karte unter dem Zeiger wie bei den Tasten oder null, ort: Stelle auf dem eigenen Feld, ein Token-Platz oder null
   X.rechtsklick = (e, z, ort) => {
     if (document.querySelector('dialog[open]')) return;
     if (!z) {
@@ -254,29 +277,29 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
       const alte = benutzt(), s = sucher(liste, info, nimm, 'Bilder: Scryfall'), kopf = el('h3', { textContent: 'Aus deinem Deck' });
       oeffneBei(e, ...(online ? [el('form', { className: 'tokensuche', onsubmit: a => { a.preventDefault(); kopf.textContent = feld.value.trim() ? 'Gefunden' : 'Aus deinem Deck'; s.suche(feld.value); } }, el('label', {}, 'Token suchen', feld), el('label', {}, 'Anzahl', zahl), el('button', { textContent: 'Suchen' }))] : []),
         ...(alte.length ? [el('h3', { textContent: 'Zuletzt benutzt' }), el('div', { className: 'tokenliste kurz' }, ...alte.map(t => tokenKnopf(t, nimm)))] : []), ...(online ? [kopf, info, liste] : []),
-        el('div', { className: 'schnell' }, kn('Eigenes Token …', () => { feldmenue.close(); X.token(ort); }), Object.assign(kn('Rückgängig', () => { feldmenue.close(); X.zurueck(); }), { disabled: !frueher.length })));
+        el('div', { className: 'schnell' }, kn('Eigenes Token …', () => { feldmenue.close(); X.token(ort); }), kn('Counter auf mich', () => { feldmenue.close(); X.menueSpieler(); }), ...(M.tokens.some(t => t.getappt) ? [kn('Tokens enttappen', () => { feldmenue.close(); X.enttappe(); })] : []), Object.assign(kn('Rückgängig', () => { feldmenue.close(); X.zurueck(); }), { disabled: !frueher.length })));
       if (online) { s.zeigeDeck(); if (e.pointerType !== 'touch') feld.focus(); } return;
     }
-    const wahl = gewaehlt(), ids = z.fremd ? [] : wahl.includes(z.id) ? wahl : [z.id], q = z.fremd ? fremde(z.id) : null, tokens = ids.filter(i => i < 0), s = ids.length === 1 && ids[0] > 0 ? spurVon(ids[0]) : null; if (!q && !ids.some(gibts)) return;
+    const wahl = gewaehlt(), ids = z.fremd ? [] : wahl.includes(z.id) ? wahl : [z.id], q = z.fremd ? fremde(z.id) : null, tokens = ids.filter(i => i < 0), s = ids.length === 1 && ids[0] > 0 ? spurVon(ids[0]) : null, stapel = ids.length === 1 && tokenVon(ids[0])?.n > 1; if (!q && !ids.some(gibts)) return;
     const p = (t, taste, f, aus) => el('button', { type: 'button', disabled: !!aus, onclick: () => { feldmenue.close(); f(); } }, el('span', { textContent: t }), ...(taste ? [el('kbd', { textContent: taste })] : []));
     const name = q ? q.name || 'Noch nicht erkannte Karte' : ids.length > 1 ? `${ids.length} ausgewählt` : (tokenVon(ids[0]) || s)?.name || 'Noch nicht erkannte Karte', vorl = q ? q.name && (q.img || q.token) ? [q] : [] : vorlagen(ids);
-    oeffneBei(e, el('h3', { textContent: name }), ...(q ? [] : [...(tokens.length ? [p(tokens.some(i => !tokenVon(i).getappt) ? 'Tappen' : 'Enttappen', 'T', () => tappe(ids))] : []), p('+1/+1-Counter auflegen', '+', () => zaehle(ids, '+1/+1', 1)), p('+1/+1-Counter wegnehmen', '−', () => zaehle(ids, '+1/+1', -1), !ids.some(i => listeVon(i).some(m => m[0] === '+1/+1'))), p('Alle Counter …', 'C', () => X.menue(ids)), ...(zuletzt === '+1/+1' ? [] : [p(`Noch einmal ${zuletzt}`, 'L', () => zaehle(ids, zuletzt, 1))])]),
-      p(tokens.length && tokens.length === ids.length ? 'Kopieren' : 'Als Token kopieren', 'K', () => kopiere(vorl), !vorl.length), ...(tokens.length ? [p('Entfernen', 'Entf', () => { entferne(ids); if (X.wahl.size) zeigeWahl(); })] : []),
+    oeffneBei(e, el('h3', { textContent: name }), ...(q ? [] : [...(tokens.length ? [p(tokens.some(i => !tokenVon(i).getappt) ? 'Tappen' : 'Enttappen', 'T', () => tappe(ids)), ...(stapel ? [p(`Ganzen Stapel ${tokenVon(ids[0]).getappt ? 'enttappen' : 'tappen'}`, 'Umschalt + T', () => tappe(ids, true))] : [])] : []), p('+1/+1-Counter auflegen', '+', () => zaehle(ids, '+1/+1', 1)), p('+1/+1-Counter wegnehmen', '−', () => zaehle(ids, '+1/+1', -1), !ids.some(i => listeVon(i).some(m => m[0] === '+1/+1'))), p('Alle Counter …', 'C', () => X.menue(ids)), ...(zuletzt === '+1/+1' ? [] : [p(`Noch einmal ${zuletzt}`, 'L', () => zaehle(ids, zuletzt, 1))])]),
+      p(tokens.length && tokens.length === ids.length ? 'Kopieren' : 'Als Token kopieren', 'K', () => kopiere(vorl), !vorl.length), ...(tokens.length ? [p(tokens.every(i => tokenVon(i).tokenplatz) ? 'Aufs Feld legen' : 'Zum Token-Platz', 'Ziehen', () => lagere(ids)), p('Entfernen', 'Entf', () => { entferne(ids); if (X.wahl.size) zeigeWahl(); })] : []),
       ...(s ? [p(s.name ? 'Name korrigieren' : 'Karte benennen', '', () => korrigiere(s))] : []), ...(q || ids.length > 1 ? [] : [p(X.wahl.has(ids[0]) ? 'Aus der Auswahl nehmen' : 'Auswählen', 'Strg + Klick', () => X.waehle(ids[0]))]), p('Rückgängig', 'Strg + Z', () => X.zurueck(), !frueher.length), p('Alle Tastenkürzel', '?', () => X.hilfe()));
   };
 
   /* Tastenkürzel: gelten für die Karte unter dem Mauszeiger, ohne Klick. Steht sie in der Auswahl, gelten sie für die ganze Auswahl. */
-  const TASTEN = [['T', 'Token tappen oder enttappen'], ['+  −', '+1/+1-Counter auflegen oder wegnehmen'], ['C', 'Alle Counter zur Auswahl öffnen'], ['L', 'Den zuletzt gewählten Counter noch einmal auflegen'], ['K', 'Kopie als Token auf dein Feld legen, auch von Karten des Gegners'], ['Entf', 'Token entfernen'], ['Strg + Z', 'Letzten Schritt zurücknehmen'], ['Strg + Klick', 'Mehrere auswählen und zusammen bearbeiten'], ['Rechtsklick', 'Auf freier Stelle: Token dort anlegen. Auf einer Karte: alle Aktionen'], ['A', 'Alle eigenen Tokens auswählen'], ['Esc', 'Auswahl aufheben'], ['Leertaste', 'Eigenen Zug beenden'], ['↑  ↓', 'Deine Lebenspunkte um 1 ändern, mit Umschalt um 5'], ['?', 'Diese Übersicht']];
+  const TASTEN = [['T', 'Token tappen oder enttappen'], ['+  −', '+1/+1-Counter auflegen oder wegnehmen'], ['C', 'Alle Counter zur Auswahl öffnen'], ['L', 'Den zuletzt gewählten Counter noch einmal auflegen'], ['K', 'Kopie als Token auf dein Feld legen, auch von Karten des Gegners'], ['Entf', 'Token entfernen'], ['Ziehen', 'Token verschieben, auch vom Token-Platz in jede Zone und zurück. Über dein Feld hinaus gezogen wird es ein Pfeil'], ['Umschalt', 'Zusammen mit Taste oder Ziehen: der ganze Stapel statt nur ein Token'], ['Strg + Z', 'Letzten Schritt zurücknehmen'], ['Strg + Klick', 'Mehrere auswählen und zusammen bearbeiten'], ['Rechtsklick', 'Auf freier Stelle: Token dort anlegen. Auf einer Karte: alle Aktionen'], ['A', 'Alle eigenen Tokens auswählen'], ['Esc', 'Auswahl aufheben'], ['Leertaste', 'Eigenen Zug beenden'], ['↑  ↓', 'Deine Lebenspunkte um 1 ändern, mit Umschalt um 5'], ['?', 'Diese Übersicht']];
   document.getElementById('tastendialog')?.remove();
   const hilfe = dialog('tastendialog', 'Tastenkürzel', el('h2', { textContent: 'Tastenkürzel' }), el('p', { textContent: 'Zeig mit der Maus auf ein Token oder eine Karte und drück die Taste. Klicken musst du nicht.' }), el('dl', {}, ...TASTEN.flatMap(([k, was]) => [el('dt', {}, el('kbd', { textContent: k })), el('dd', { textContent: was })])),
     el('p', { className: 'klein', textContent: 'Echte Karten tappst du am Tisch, die Kamera sieht das. Hältst du die Maustaste auf einer Karte gedrückt, sehen sie beide groß.' }), kn('Schließen', () => hilfe.close(), 'haupt'));
   X.hilfe = () => { if (!document.querySelector('dialog[open]')) hilfe.showModal(); };
-  X.kurz = id => id < 0 ? 'T tappen · + − Counter · C Auswahl · K Kopie · ? alle' : '+ − Counter · C Auswahl · K Kopie als Token · ? alle';
+  X.kurz = id => id < 0 ? `Ziehen verschiebt · T tappen · + − Counter · C Auswahl · K Kopie · ${tokenVon(id)?.n > 1 ? 'mit Umschalt der ganze Stapel · ' : ''}? alle` : '+ − Counter · C Auswahl · K Kopie als Token · ? alle';
   taste = e => {
     const offen = document.querySelector('dialog[open]'), f = e.target; if (e.defaultPrevented || e.isComposing || offen && offen !== karte || f.closest?.('input:not([type=checkbox]):not([type=range]),textarea,select,[contenteditable]')) return;
-    const zurueck = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z', u = unter(); if (u === false && !offen) return; // nur wo das Feld zu sehen ist
+    const zurueck = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z', u = unter(); if (inHand || u === false && !offen) return; // nur wo das Feld zu sehen ist
     if (zurueck) { e.preventDefault(); return void X.zurueck(); } if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = e.key === '−' ? '-' : e.key.length === 1 ? e.key.toLowerCase() : e.key, wahl = gewaehlt(), eigen = u && !u.fremd && gibts(u.id) ? u.id : null;
+    const alle = e.shiftKey && !['+', '-'].includes(e.key) || !!(offen && ziel.ganz), k = e.key === '*' && e.shiftKey ? '+' : e.key === '−' || e.key === '_' ? '-' : e.key.length === 1 ? e.key.toLowerCase() : e.key, wahl = gewaehlt(), eigen = u && !u.fremd && gibts(u.id) ? u.id : null;
     const ids = offen ? ziel.ids : eigen !== null ? wahl.includes(eigen) ? wahl : [eigen] : u ? [] : wahl;
     if (e.repeat && k !== '+' && k !== '-') return;
     const mach = f => { e.preventDefault(); f(); if (karte.open && ziel) { ziel.ids = ziel.ids.filter(gibts); if (ziel.ids.length) male(); else karte.close(); } };
@@ -284,11 +307,22 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
     if (k === 'a' && !offen) return mach(() => { for (const t of M.tokens) X.wahl.add(t.id); if (M.tokens.length) zeigeWahl(); });
     if (k === 'k' && u?.fremd && !offen) return mach(() => { const q = fremde(u.id); if (q?.name && (q.img || q.token)) kopiere([q]); });
     if (!ids.length) return;
-    if (k === 't') mach(() => tappe(ids)); else if (k === '+') mach(() => zaehle(ids, '+1/+1', 1)); else if (k === '-') mach(() => zaehle(ids, '+1/+1', -1)); else if (k === 'l') mach(() => zaehle(ids, zuletzt, 1));
-    else if (k === 'c') { e.preventDefault(); if (offen) karte.close(); else X.menue(ids); } else if (k === 'k') mach(() => kopiere(vorlagen(ids))); else if (k === 'Delete') mach(() => { entferne(ids); if (X.wahl.size) zeigeWahl(); });
+    if (k === 't') mach(() => tappe(ids, alle)); else if (k === '+') mach(() => zaehle(ids, '+1/+1', 1, alle)); else if (k === '-') mach(() => zaehle(ids, '+1/+1', -1, alle)); else if (k === 'l') mach(() => zaehle(ids, zuletzt, 1, alle));
+    else if (k === 'c') { e.preventDefault(); if (offen) karte.close(); else X.menue(ids); } else if (k === 'k') mach(() => kopiere(vorlagen(ids), alle)); else if (k === 'Delete') mach(() => { entferne(ids, alle); if (X.wahl.size) zeigeWahl(); });
   };
   X.bewege = (id, x, y) => { const t = M.tokens.find(t => t.id === id); if (!t) return; const [u, v] = flaeche(t), { b, h } = ich.mass; t.x = Math.min(1 - u / b, Math.max(u / b, x)); t.y = Math.min(1 - v / h, Math.max(v / h, y)); return t; };
-  X.abgelegt = id => { const t = M.tokens.find(t => t.id === id); if (t) { t.fest = ueberKarte(t); M.tokens.push(M.tokens.splice(M.tokens.indexOf(t), 1)[0]); } sag(); };
+  // Ziehen: Solange ein Token in der Hand ist, weicht es keiner Karte aus. Aufnehmen und Ablegen sind ein einziger Schritt für Rückgängig.
+  let inHand = null;
+  X.greife = (ids, ganz) => { const davor = letzter; ids = allein(ids, ganz); for (const id of ids) tokenVon(id).fest = true; inHand = { ids, davor }; X.stand++; return ids; };
+  X.ziehe = (id, wo) => { const t = tokenVon(id); if (!t) return; if (typeof wo === 'string') t.tokenplatz = wo; else { t.tokenplatz = null; X.bewege(id, ...wo); } return t; };
+  X.abgelegt = gilt => {
+    const { ids, davor } = inHand; inHand = null; if (!gilt) { M.tokens = JSON.parse(davor).tokens; still(); return geaendert(); }
+    for (const t of ids.map(tokenVon).filter(Boolean)) if (!t.tokenplatz) { // auf ein gleiches Token gelegt wird es ein Stapel
+      const auf = M.tokens.find(q => q !== t && !q.tokenplatz && !ids.includes(q.id) && sorte(q) === sorte(t) && zustand(q) === zustand(t) && Math.hypot((q.x - t.x) * ich.mass.b, (q.y - t.y) * ich.mass.h) < 25);
+      M.tokens.splice(M.tokens.indexOf(t), 1); if (auf) { auf.n = Math.min(999, auf.n + t.n); ersetzt(t.id, auf.id); } else { t.fest = ueberKarte(t); M.tokens.push(t); }
+    }
+    letzter = davor; sag();
+  };
   X.enttappe = () => { for (const t of M.tokens) t.getappt = false; sag(); };
   X.raeumeAb = () => { M.tokens = []; M.karten = []; M.spieler = []; sag(); spielerNeu(); };
   return X;
