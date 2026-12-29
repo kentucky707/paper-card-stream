@@ -139,6 +139,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   function sichtZonen(p, merker = sichtMerker) {
     const { b, h } = p.mass, zonen = p.zonen.filter(z => !z.aus), box = zonen.map(z => { const w = Math.min(1, Math.max(z.w, 70 / b)), e = Math.min(1, Math.max(z.h, 96 / h)), x = zahl(z.x + z.w / 2 - w / 2, 0, 1 - w, 0), y = zahl(z.y + z.h / 2 - e / 2, 0, 1 - e, 0); return [x, y, x + w, y + e]; });
     for (const k of p.karten || []) {
+      if (k.tokenplatz) continue; // liegt neben den Zonen
       const i = zoneVon(zonen, k, p.mass, merker); if (i < 0) continue; const [u, v] = halbe(k, p.mass), q = box[i], r = (n, f, g) => zahl(f(n * g / 12) * 12 / g, 0, 1, 0);
       q[0] = Math.min(q[0], r(k.x - u, Math.floor, b)); q[1] = Math.min(q[1], r(k.y - v, Math.floor, h)); q[2] = Math.max(q[2], r(k.x + u, Math.ceil, b)); q[3] = Math.max(q[3], r(k.y + v, Math.ceil, h));
     }
@@ -206,7 +207,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     }
     if (S.sicht === 'gegner' && S.art !== 'matte') {
       const eng = gemeinsam(), digital = S.art === 'digital'; // eng: kleinere Zonennamen, die Reihen stehen gespiegelt
-      teile = alsTeile(eng ? kacheln(sichtZonen(p), W, H, p.mass, 6, NAMENSZEILE).map(k => ({ ...k, y: H - k.y - k.h + NAMENSZEILE })) : kacheln(sichtZonen(p), W, H, p.mass));
+      teile = alsTeile(eng ? kacheln(sichtZonen(p), W, H, p.mass, 6, NAMENSZEILE, daneben(p.karten)).map(k => ({ ...k, y: H - k.y - k.h + NAMENSZEILE })) : kacheln(sichtZonen(p), W, H, p.mass, 10, 24, digital ? daneben(p.karten) : 0));
       for (const t of teile) R.append(lage(el('div', { className: eng ? 'zone knapp' : 'zone' }, ...(eng && digital ? [] : [zonenname(t, teile)])), ...t.d));
       for (const t of teile) if (Friedhof.istZone(t.z)) friedhofSchild(R, 'gegner', t.d[0] + t.d[2] - 4, t.d[1] + 4);
       if (S.art === 'digital') {
@@ -216,7 +217,8 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       }
       return;
     }
-    const d = einpassen(W, H, p.mass.b / p.mass.h), dreh = S.dreh && S.sicht === 'gegner'; teile = [{ r: [0, 0, 1, 1], d }];
+    const streifen = S.sicht === 'eigen' && S.eigen === 'marken' && marken.tokens().length ? Math.min(132, H * 0.28) : 0; // Token-Plätze unter dem eigenen Feld
+    const d = einpassen(W, H - streifen, p.mass.b / p.mass.h), dreh = S.dreh && S.sicht === 'gegner'; teile = [{ r: [0, 0, 1, 1], d }];
     if (S.sicht === 'eigen' && S.eigen === 'karten') {
       for (const s of er.spuren) {
         const um = s.umriss || s.q, xs = um.map(a => a[0]), ys = um.map(a => a[1]), x0 = Math.max(0, Math.min(...xs)), y0 = Math.max(0, Math.min(...ys)), bb = (Math.min(p.mass.b, Math.max(...xs)) - x0) / p.mass.b * d[2], hh = (Math.min(p.mass.h, Math.max(...ys)) - y0) / p.mass.h * d[3]; // der echte Umriss auf dem Tisch
@@ -247,7 +249,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     if (S.sicht === 'eigen' && S.eigen === 'marken') zeigeMarken(R, d, p.mass, lage);
   }
   // Eigenes Feld mit virtuellen Tokens über dem Livebild. Antippen öffnet das Menü, Tokens lassen sich ziehen.
-  let feldlage = null; // wo das eigene Feld in der Ansicht „marken“ liegt
+  let taborte = new Map(), tabplaetze = [], feldlage = null; // wo das eigene Feld im Reiter „Tokens und Counter“ liegt
   function zeigeMarken(R, d, mass, lage) {
     feldlage = d;
     const b = 63 / mass.b * d[2], h = 88 / mass.h * d[3];
@@ -256,14 +258,19 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       const f = lage(el('button', { type: 'button', className: `fund still${marken.wahl.has(s.id) ? ' gewaehlt' : ''}`, ariaLabel: `Counter auf ${s.name || 'unbenannte Karte'}`, title: s.name || 'Noch nicht erkannte Karte', onclick: auf }), d[0] + s.x / mass.b * d[2] - bb / 2, d[1] + s.y / mass.h * d[3] - hh / 2, bb, hh);
       const a = Marken.auflage({ m: marken.counter(s.id) }, b); a.style.inset = 0; f.dataset.id = s.id; zieh(f, () => { }, () => { }, () => { }); f.append(a); R.append(f); // während des Drückens wird nicht neu gezeichnet
     }
-    for (const t of marken.tokens()) {
-      const bb = t.getappt ? h : b, hh = t.getappt ? b : h, ort = q => lage(e, d[0] + q.x * d[2] - bb / 2, d[1] + q.y * d[3] - hh / 2, bb, hh); let gezogen = false;
-      const bild = el('img', { className: 'karte token', alt: '' }); if (t.img) bild.src = t.img; Object.assign(bild.style, { width: b + 'px', height: h + 'px', transform: `translate(-50%,-50%) rotate(${t.getappt ? 90 : 0}deg)` });
-      const a = Marken.auflage(t, b); a.style.inset = 0;
-      const e = el('button', { type: 'button', className: `eigentoken${marken.wahl.has(t.id) ? ' gewaehlt' : ''}`, ariaLabel: `Token ${t.name}`, title: t.name, onclick: e => { if (!gezogen) marken.klick(t.id, e); gezogen = false; } }, bild, a); e.dataset.id = t.id;
-      zieh(e, (dx, dy) => { if (fokus.haelt()) return; if (gezogen || Math.hypot(dx, dy) > 6) { gezogen = true; const q = marken.bewege(t.id, t.x + dx / d[2], t.y + dy / d[3]); if (q) ort(q); } }, () => { gezogen = false; }, () => { if (gezogen) marken.abgelegt(t.id); });
-      R.append(ort(t));
+    const alle = marken.tokens(), H = brett.clientHeight, y0 = d[1] + d[3] + 20, sh = Math.min(112, H - y0 - 2), orte = new Map(); tabplaetze = [];
+    if (alle.length && sh > 20) ['k', 'l'].forEach((art, i) => {
+      const w = (d[2] - 14) / 2, q = [d[0] + i * (w + 14), y0, w, sh]; tabplaetze.push({ art, d: q }); R.append(lage(el('div', { className: 'tokenplatz' }, el('b', { textContent: Tokenplatz.NAMEN[art] })), ...q));
+      Tokenplatz.reihe(alle.filter(t => t.tokenplatz === art), ...q, sh / 92, orte);
+    });
+    for (const t of alle) {
+      const o = orte.get(t.id) || { x: d[0] + t.x * d[2], y: d[1] + t.y * d[3], b: t.getappt ? h : b, h: t.getappt ? b : h, s: b / 63 }; orte.set(t.id, o);
+      const bild = el('img', { className: `karte token${t.n > 1 ? ' stapel' : ''}`, alt: '' }); if (t.img) bild.src = t.img; Object.assign(bild.style, { width: 63 * o.s + 'px', height: 88 * o.s + 'px', transform: `translate(-50%,-50%) rotate(${t.getappt ? 90 : 0}deg)` });
+      const a = Marken.auflage(t, 63 * o.s); a.style.inset = 0;
+      const e = el('button', { type: 'button', className: `eigentoken${marken.wahl.has(t.id) ? ' gewaehlt' : ''}`, ariaLabel: `Token ${t.name}`, title: t.name, onclick: e => { if (!geradeGezogen) marken.klick(t.id, e); } }, bild, a); e.dataset.id = t.id;
+      R.append(lage(e, o.x - o.b / 2, o.y - o.h / 2, o.b, o.h));
     }
+    taborte = orte;
   }
   // Digitales Feld: erkannte Karten als Scryfall-Bild, nicht erkannte als eigenes Foto. Das Livebild erscheint hier nie.
   // Name über der Zone. In der linken Stapelspalte läuft er nach links ins Freie, damit er auch über schmalen Stapeln ganz zu lesen ist.
@@ -271,17 +278,26 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   const alsTeile = l => l.map(k => ({ r: [k.z.x, k.z.y, k.z.w, k.z.h], d: [k.x, k.y, k.w, k.h], z: k.z }));
   const meinFeld = $('meinfeld'), meineFotos = new Map(); let meineKarten = [], meineTeile = [], meinStand = 0, meinPlan = '';
   // Die beiden Felder des gemeinsamen Tischs
+  let tokenzug = null; // Token, das gerade gezogen wird
   const FELD = {
     gegner: { brett, wurzel: $('digital'), bilder: new Map(), auflagen: new Map(), merker: sichtMerker, fotos, spieler: () => besitzer(), teile: () => teile, karten: () => du?.karten || [], dreh: () => S.dreh, digital: () => S.art === 'digital' },
     mein: { brett: meinFeld, wurzel: meinFeld.querySelector('.digital'), bilder: new Map(), auflagen: new Map(), merker: new Map(), fotos: meineFotos, spieler: () => ich, teile: () => meineTeile, karten: () => meineKarten, dreh: () => false, digital: () => true },
   };
+  // Token-Plätze eines Felds: Kästen und wo darauf jedes Token liegt. Was gerade gezogen wird, schwebt unter dem Zeiger.
+  const daneben = (karten, eigen) => { const l = ['k', 'l'].map(a => (karten || []).filter(k => k.tokenplatz === a).reduce((s, k) => s + (k.getappt ? 98 : 73), 0)), viel = Math.max(...l); return viel || eigen ? Math.min(380, Math.max(110, viel) + (eigen ? 80 : 30)) : 0; }, // Millimeter, die neben den Zonen frei bleiben
+     inDerHand = f => tokenzug?.los && tokenzug.f === f ? tokenzug : null;
+  function tokenlage(f) {
+    const karten = f.karten(), t = f.teile(), W = f.brett.clientWidth, hand = inDerHand(f), a = f.tokenlage; if (a && a.karten === karten && a.t === t && a.W === W && a.hand === hand) return a;
+    return f.tokenlage = { karten, t, W, hand, ...Tokenplatz.rechne(t, hand ? karten.filter(k => !hand.ids.includes(k.id)) : karten, W, f.spieler()?.mass || MATTE, !!hand || f === FELD.mein, f === FELD.mein) };
+  }
+  const festerOrt = (f, id) => inDerHand(f)?.schwebt?.get(id) || tokenlage(f).orte.get(id);
   const kachelIn = (f, x, y, k) => { const p = f.spieler(), zonen = p.zonen.filter(z => !z.aus), i = k ? zoneVon(zonen, k, p.mass, f.merker) : zoneFuer(zonen, x, y); return f.teile().find(t => t.z?.nr === i); };
   const kachelFuer = (x, y, k) => kachelIn(FELD.gegner, x, y, k), zeigeDigital = karten => maleKarten(FELD.gegner, karten);
   // Das eigene Feld so, wie es beim Gegner ankommt
   function planeMein() {
     const an = gemeinsam(); $('flaeche').classList.toggle('gemeinsam', an); meinFeld.hidden = !an; $('mittellinie').hidden = !tischsicht(); if (!an) return;
     const W = meinFeld.clientWidth, H = meinFeld.clientHeight, stand = JSON.stringify([W, H, ich.zonen, ich.mass, meinStand, ich.einr, ablage.liste.length]); if (stand === meinPlan) return; meinPlan = stand;
-    meineTeile = alsTeile(kacheln(sichtZonen({ ...ich, karten: meineKarten }, FELD.mein.merker), W, H, ich.mass, 6, NAMENSZEILE));
+    meineTeile = alsTeile(kacheln(sichtZonen({ ...ich, karten: tokenzug?.los ? meineKarten.filter(k => !tokenzug.ids.includes(k.id)) : meineKarten }, FELD.mein.merker), W, H, ich.mass, 6, NAMENSZEILE, daneben(meineKarten, true)));
     const unten = meinFeld.querySelector('.unten'); unten.replaceChildren(...meineTeile.map(t => { const e = el('div', {}, zonenname(t, meineTeile)); Object.assign(e.style, { left: t.d[0] + 'px', top: t.d[1] + 'px', width: t.d[2] + 'px', height: t.d[3] + 'px' }); return e; }));
     meinFeld.querySelectorAll('.friedhofzahl').forEach(e => e.remove()); for (const t of meineTeile) if (Friedhof.istZone(t.z)) friedhofSchild(meinFeld, 'mein', t.d[0] + t.d[2] - 4, t.d[1] + 4);
     meinFeld.querySelector('p').textContent = meineKarten.length ? '' : er.bereit ? 'Dein Feld. Karten erscheinen hier, sobald sie auf dem Tisch liegen.' : 'Dein Feld erscheint hier, sobald es eingerichtet ist.';
@@ -289,26 +305,32 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   }
   // Wo eine Karte gerade gezeichnet ist, in Bildpunkten des jeweiligen Felds
   function ortVon(f, k) {
-    const p = f.spieler(); if (!p) return null;
+    const p = f.spieler(); if (!p) return null; const fest = festerOrt(f, k.id); if (fest) return f.digital() ? fest : null;
     const t = f.digital() ? kachelIn(f, k.x, k.y, k) : f.teile().find(t => k.x >= t.r[0] && k.y >= t.r[1] && k.x <= t.r[0] + t.r[2] && k.y <= t.r[1] + t.r[3]); if (!t) return null;
     let u = (k.x - t.r[0]) / t.r[2], v = (k.y - t.r[1]) / t.r[3]; if (f.dreh()) { u = 1 - u; v = 1 - v; }
     const s = t.d[2] / (t.r[2] * p.mass.b); return { x: t.d[0] + u * t.d[2], y: t.d[1] + v * t.d[3], b: (k.getappt ? 88 : 63) * s, h: (k.getappt ? 63 : 88) * s };
   }
   function maleKarten(f, karten) {
     const { bilder: kartenBilder, auflagen, fotos } = f, da = new Set();
+    const plaetze = karten.length || f === FELD.mein ? tokenlage(f).plaetze : [], kaesten = f.platzbilder ||= new Map(); // bleiben stehen, damit ein Klick auf das Plus nie ins Leere geht
+    for (const [art, e] of kaesten) if (!plaetze.some(q => q.art === art)) { e.remove(); kaesten.delete(art); }
+    for (const q of plaetze) {
+      let e = kaesten.get(q.art); if (!e) { e = el('div', {}, el('b', { textContent: q.name }), ...(q.pb ? [el('button', { type: 'button', textContent: '+', title: 'Token auf diesen Platz legen', ariaLabel: `${q.name}: Token anlegen`, onclick: a => { a.stopPropagation(); if (!geradeGezogen) marken.rechtsklick(a, null, q.art); } })] : [])); kaesten.set(q.art, e); f.wurzel.prepend(e); }
+      e.className = `tokenplatz${inDerHand(f)?.ueber === q.art ? ' ziel' : ''}`; Object.assign(e.style, { left: q.d[0] + 'px', top: q.d[1] + 'px', width: q.d[2] + 'px', height: q.d[3] + 'px' }); if (q.pb) e.lastChild.style.width = q.pb - 8 + 'px';
+    }
     for (const k of karten) {
-      const t = kachelIn(f, k.x, k.y, k); if (!t) continue; da.add(k.id);
+      const fest = festerOrt(f, k.id), t = fest ? null : kachelIn(f, k.x, k.y, k); if (!fest && !t) continue; da.add(k.id);
       let e = kartenBilder.get(k.id); if (!e) { e = el('img', { className: 'karte' }); kartenBilder.set(k.id, e); f.wurzel.append(e); }
-      const src = k.name ? k.img : fotos.get(k.id); e.className = k.token ? 'karte token' : k.name ? 'karte' : 'karte offen'; e.alt = k.name || 'Noch nicht erkannte Karte'; e.title = e.alt; if (src) { if (e.getAttribute('src') !== src) e.src = src; } else e.removeAttribute('src');
-      const s = t.d[2] / (t.r[2] * f.spieler().mass.b), b = 63 * s, h = 88 * s; let u = (k.x - t.r[0]) / t.r[2], v = (k.y - t.r[1]) / t.r[3], w = k.w;
+      const src = k.name ? k.img : fotos.get(k.id); e.className = k.token ? `karte token${k.n > 1 ? ' stapel' : ''}` : k.name ? 'karte' : 'karte offen'; e.alt = k.name || 'Noch nicht erkannte Karte'; e.title = e.alt; if (src) { if (e.getAttribute('src') !== src) e.src = src; } else e.removeAttribute('src');
+      const s = fest ? fest.s : t.d[2] / (t.r[2] * f.spieler().mass.b), b = 63 * s, h = 88 * s; let w = k.w;
       // Ruhiges Spielbrett: Karten liegen genau gerade oder genau quer, auch wenn sie auf dem Tisch schief liegen
       w = k.getappt ? (Math.sin(w) < 0 ? -1 : 1) * Math.PI / 2 : Math.cos(w) < 0 ? Math.PI : 0;
-      if (f.dreh()) { u = 1 - u; v = 1 - v; w += Math.PI; }
-      Object.assign(e.style, { width: b + 'px', height: h + 'px', left: t.d[0] + u * t.d[2] - b / 2 + 'px', top: t.d[1] + v * t.d[3] - h / 2 + 'px', transform: `rotate(${w}rad)`, zIndex: 20 - k.lage });
+      const { x: mx, y: my } = fest || ortVon(f, k), oben = inDerHand(f)?.schwebt?.has(k.id) ? 21 : 20 - k.lage; if (f.dreh() && !fest) w += Math.PI;
+      Object.assign(e.style, { width: b + 'px', height: h + 'px', left: mx - b / 2 + 'px', top: my - h / 2 + 'px', transform: `rotate(${w}rad)`, zIndex: oben });
       const inhalt = JSON.stringify([k.m, k.n, k.token && [k.name, k.img, k.wert], Math.round(b)]); let a = auflagen.get(k.id); // Counter stehen aufrecht, auch auf getappten Karten
       if (a?.inhalt !== inhalt) { a?.e.remove(); a = { inhalt, e: Marken.auflage(k, b) }; auflagen.set(k.id, a); e.after(a.e); }
       a.e.classList.toggle('gewaehlt', f === FELD.mein && marken.wahl.has(k.id));
-      const bb = k.getappt ? h : b, hh = k.getappt ? b : h; Object.assign(a.e.style, { width: bb + 'px', height: hh + 'px', left: t.d[0] + u * t.d[2] - bb / 2 + 'px', top: t.d[1] + v * t.d[3] - hh / 2 + 'px', zIndex: 20 - k.lage });
+      const bb = k.getappt ? h : b, hh = k.getappt ? b : h; Object.assign(a.e.style, { width: bb + 'px', height: hh + 'px', left: mx - bb / 2 + 'px', top: my - hh / 2 + 'px', zIndex: oben });
     }
     for (const [id, e] of kartenBilder) if (!da.has(id)) { e.remove(); kartenBilder.delete(id); auflagen.get(id)?.e.remove(); auflagen.delete(id); }
     if (karten.length) for (const id of fotos.keys()) if (!da.has(id)) fotos.delete(id);
@@ -365,7 +387,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
       if (k) { z.x = k.x; z.y = k.y; z.quer = !!k.getappt; z.fehlt = 0; } else if (Date.now() - (z.fehlt ||= Date.now()) > 5000) zeiger[sicht] = null; // Karte ist weg
     }
     const rahme = (e, f, z) => {
-      const o = z && f.spieler() && ortVon(f, { ...z, id: z.id ?? 0, getappt: z.quer, w: z.quer ? Math.PI / 2 : 0 }), karte = z?.id !== null; e.hidden = !o; if (!o) return;
+      const o = z && f.spieler() && (S.sicht === 'eigen' && taborte.get(z.id)) || z && f.spieler() && ortVon(f, { ...z, id: z.id ?? 0, getappt: z.quer, w: z.quer ? Math.PI / 2 : 0 }), karte = z?.id !== null; e.hidden = !o; if (!o) return;
       const b = karte ? o.b + 10 : 56, h = karte ? o.h + 10 : 56; e.classList.toggle('kreis', !karte); Object.assign(e.style, { width: b + 'px', height: h + 'px', left: o.x - b / 2 + 'px', top: o.y - h / 2 + 'px' });
     };
     rahme(zeigerbild, S.sicht === 'gegner' ? FELD.gegner : { ...FELD.gegner, dreh: () => false, digital: () => false }, roh() ? null : zeiger[S.sicht]);
@@ -419,9 +441,47 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     let a = null, weit = 40; for (const t of f.teile()) { const w = Math.hypot(Math.max(t.d[0] - x, 0, x - t.d[0] - t.d[2]), Math.max(t.d[1] - y, 0, y - t.d[1] - t.d[3])); if (w < weit) { weit = w; a = t; } } if (!a) return null; // knapp neben einer Zone zählt zu ihr
     let u = zahl((x - a.d[0]) / a.d[2], 0, 1, 0.5), v = zahl((y - a.d[1]) / a.d[3], 0, 1, 0.5); if (f.dreh()) { u = 1 - u; v = 1 - v; } return [a.r[0] + u * a.r[2], a.r[1] + v * a.r[3]];
   }
+  // Eigene Tokens verschieben, auf dem Tisch und im Reiter „Tokens und Counter“, mit Maus oder Finger.
+  // Verlässt der Zeiger auf dem Tisch das eigene Feld, wird mit der Maus ein Pfeil daraus.
+  function ziehToken(e, id) {
+    const F = $('flaeche'), tab = S.sicht === 'eigen', f = tab ? { brett } : solo ? FELD.gegner : FELD.mein, b = f.brett.getBoundingClientRect(), wahl = marken.wahl.has(id) ? [...marken.wahl].filter(i => i < 0) : [id];
+    const ort = i => tab ? taborte.get(i) : (k => k && ortVon(f, k))(f.karten().find(k => k.id === i)), start = wahl.map(ort), vorher = marken.tokens(); let gesendet = 0; if (start.some(o => !o)) return;
+    const s0 = o => o.s || Math.min(o.b, o.h) / 63, zug = tokenzug = { f, ids: [], innen: true, los: false, schwebt: null, ueber: null }, ziel = e.target; if (tab) ziehen = true; // hier wird während des Drückens nicht neu gezeichnet
+    const kasten = (q, x, y) => x >= q.d[0] - 8 && y >= q.d[1] - 18 && x <= q.d[0] + q.d[2] + 8 && y <= q.d[1] + q.d[3] + 8;
+    const zeige = () => { // eigene Ansicht sofort, das Gegenüber sieht es alle 100 ms wandern
+      if (tab) return; const jetzt = new Map(marken.tokens().map(t => [t.id, t]));
+      if (solo || Date.now() - gesendet > 100) { gesendet = Date.now(); verschicke(); } meineKarten = meineKarten.map(k => zug.ids.includes(k.id) ? { ...k, ...jetzt.get(k.id), tokenplatz: jetzt.get(k.id)?.tokenplatz || null } : k); meinStand++; if (solo) { du.stand++; planStand = ''; }
+    };
+    const bewege = a => {
+      if (a.pointerId !== e.pointerId || !zug.los && Math.hypot(a.clientX - e.clientX, a.clientY - e.clientY) < 10) return;
+      if (!zug.los) {
+        fokus.loslassen(); zug.ids = marken.greife(wahl, e.shiftKey); zug.los = geradeGezogen = true; F.classList.add('tokenzug'); try { F.setPointerCapture(e.pointerId); } catch { }
+        if (tab) { ziehen = false; planStand = ''; plane(); ziehen = true; } else { verschicke(); meinStand++; planeMein(); }
+      }
+      const dx = a.clientX - e.clientX, dy = a.clientY - e.clientY, r = f.brett.getBoundingClientRect(), x = a.clientX - r.left, y = a.clientY - r.top; zug.innen = x >= 0 && y >= 0 && x <= r.width && y <= r.height;
+      const orte = new Map(zug.ids.map((i, n) => [i, { ...start[n], s: s0(start[n]), x: start[n].x + dx, y: start[n].y + dy }]));
+      if (tab) for (const [i, o] of orte) { const q = $('rahmen').querySelector(`[data-id="${i}"]`); if (q) Object.assign(q.style, { left: o.x - o.b / 2 + 'px', top: o.y - o.h / 2 + 'px', zIndex: 30 }); }
+      if (!zug.innen) { zug.schwebt = null; zug.ueber = null; zug.ids.forEach((i, n) => { const t = vorher.find(t => t.id === wahl[n]); marken.ziehe(i, t.tokenplatz || [t.x, t.y]); }); return zeige(); }
+      vorschau = null; zug.schwebt = orte; zug.ueber = (tab ? tabplaetze : tokenlage(f).plaetze).find(q => kasten(q, x, y))?.art || null;
+      for (const [i, o] of orte) { const q = zug.ueber || eigeneStelle({ clientX: r.left + o.x, clientY: r.top + o.y }) || eigeneStelle(a); if (q) marken.ziehe(i, q); }
+      zeige();
+    };
+    const roll = a => { if (a.cancelable) a.preventDefault(); }; // sonst rollt die Seite, statt das Token zu verschieben
+    const ende = a => {
+      if (a.pointerId !== e.pointerId) return; for (const [n, g] of [['pointermove', bewege], ['pointerup', ende], ['pointercancel', ende]]) F.removeEventListener(n, g); ziel.removeEventListener('touchmove', roll);
+      if (tokenzug === zug) tokenzug = null; F.classList.remove('tokenzug'); if (tab) { ziehen = false; planStand = ''; } if (!zug.los) return;
+      for (const i of zug.ids) f.merker?.delete(i); meinStand++; marken.abgelegt(zug.innen && a.type === 'pointerup'); if (solo) planStand = '';
+    };
+    F.addEventListener('pointermove', bewege); F.addEventListener('pointerup', ende); F.addEventListener('pointercancel', ende); ziel.addEventListener('touchmove', roll, { passive: false }); // am Ziel selbst, denn ein Pfeil darunter wird laufend neu gezeichnet
+  }
+  const eigenesToken = e => { const z = (S.sicht === 'eigen' || S.geste !== 'pfeil') && unterZeiger(e); return z && z.p === platz && z.id < 0 ? z.id : null; };
+  $('flaeche').addEventListener('pointerdown', e => { if (e.button || !e.isPrimary) return; const id = eigenesToken(e); if (id !== null) { geradeGezogen = false; ziehToken(e, id); } });
+  $('flaeche').addEventListener('touchmove', e => { if (tokenzug && e.cancelable) e.preventDefault(); }, { passive: false }); // sonst rollt die Seite, statt das Token zu verschieben
+  meinFeld.addEventListener('pointermove', e => { if (!e.buttons && e.pointerType !== 'touch') meinFeld.classList.toggle('greifbar', eigenesToken(e) !== null); });
+
   $('flaeche').addEventListener('contextmenu', e => { // langes Drücken mit dem Finger kommt hier ebenfalls an
     const u = unterZeiger(e); if (u === false) return; e.preventDefault(); if (e.pointerType === 'touch' && u) return; // auf einer Karte zeigt langes Drücken sie groß
-    marken.rechtsklick(e, u && { id: u.id, fremd: u.p !== platz }, u ? null : eigeneStelle(e));
+    if (tokenzug?.los) return; marken.rechtsklick(e, u && { id: u.id, fremd: u.p !== platz }, u ? null : eigeneStelle(e));
   });
   function endeBei(e) {
     for (const [s, p] of [['schildmein', platz], ['schildgegner', 3 - platz]]) { const b = $(s).getBoundingClientRect(); if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom) return { p, id: null }; }
@@ -431,7 +491,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   $('flaeche').addEventListener('pointerdown', e => {
     geradeGezogen = false; if (!tischsicht() || !du || e.button || e.target.closest('.treffer') || e.pointerType === 'touch' && S.geste !== 'pfeil') return;
     const von = endeBei(e), F = $('flaeche'); if (!von) return;
-    const bewege = a => { if (fokus.haelt() || !vorschau && Math.hypot(a.clientX - e.clientX, a.clientY - e.clientY) < 10) return; if (!vorschau) try { F.setPointerCapture(e.pointerId); } catch { } geradeGezogen = true; const b = F.getBoundingClientRect(); vorschau = { von, nach: { x: a.clientX - b.left, y: a.clientY - b.top, b: 0, h: 0 } }; };
+    const bewege = a => { if (tokenzug?.innen || fokus.haelt() || !vorschau && Math.hypot(a.clientX - e.clientX, a.clientY - e.clientY) < 10) return; if (!vorschau) try { F.setPointerCapture(e.pointerId); } catch { } geradeGezogen = true; const b = F.getBoundingClientRect(); vorschau = { von, nach: { x: a.clientX - b.left, y: a.clientY - b.top, b: 0, h: 0 } }; };
     const ende = a => {
       F.removeEventListener('pointermove', bewege); F.removeEventListener('pointerup', ende); F.removeEventListener('pointercancel', ende);
       const nach = vorschau && a.type === 'pointerup' && endeBei(a); vorschau = null; if (!nach || nach.p === von.p && nach.id === von.id) return;
@@ -450,6 +510,8 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   });
   brett.addEventListener('click', e => {
     if (geradeGezogen || S.sicht === 'gegner' && S.geste === 'pfeil') return;
+    const tp = S.sicht === 'gegner' && S.art === 'digital' && karteBei(FELD.gegner, e); // Tokens auf ihrem Platz liegen in keiner Zone
+    if (tp?.tokenplatz) { angesehen.merke(tp); if (S.geste === 'zeigen') { markiere('gegner', zeiger.gegner?.id === tp.id ? null : { x: tp.x, y: tp.y, id: tp.id }); sendeZeiger(); } return; }
     if (S.sicht === 'eigen') { if (zeiger.eigen && S.eigen === 'marken' && !e.target.closest('button')) { markiere('eigen', null); netz?.daten({ t: 'ping', weg: 'mein' }); } return; }
     const b = brett.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top;
     for (const t of teile) {
@@ -646,7 +708,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   const beruehrt = (z, k, m) => { const [u, v] = halbe(k, m); return k.x + u > z.x && k.x - u < z.x + z.w && k.y + v > z.y && k.y - v < z.y + z.h; };
   const packe = (e, p) => {
     const m = p.mass, zu = (x, y) => p.zonen.some(z => z.aus && x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h), r3 = n => Math.round(n * 1000) / 1000;
-    const k = e.spuren.map(s => ({ id: s.id, name: s.name || '', img: s.img, getappt: !!s.getappt, x: r3(s.x / m.b), y: r3(s.y / m.h), w: Math.round(s.w * 50) / 50, lage: s.lage, ...(p === ich && { m: marken.counter(s.id) }) })).concat(p === ich ? marken.tokens() : []).filter(s => { const i = zoneVon(p.zonen, s, m, e.zonenMerker ||= new Map()); return !zu(s.x, s.y) && !(p.zonen[i]?.aus && beruehrt(p.zonen[i], s, m)); });
+    const k = e.spuren.map(s => ({ id: s.id, name: s.name || '', img: s.img, getappt: !!s.getappt, x: r3(s.x / m.b), y: r3(s.y / m.h), w: Math.round(s.w * 50) / 50, lage: s.lage, ...(p === ich && { m: marken.counter(s.id) }) })).concat(p === ich ? marken.tokens() : []).filter(s => { if (s.tokenplatz) return true; const i = zoneVon(p.zonen, s, m, e.zonenMerker ||= new Map()); return !zu(s.x, s.y) && !(p.zonen[i]?.aus && beruehrt(p.zonen[i], s, m)); });
     const r = e.rest.map(q => [r3(q[0] / m.b), r3(q[1] / m.h), r3(q[2] / m.b), r3(q[3] / m.h)]).filter(q => !zu(q[0] + q[2] / 2, q[1] + q[3] / 2));
     return { t: 'karten', k, r, m: p === ich ? marken.spieler() : [] };
   };
