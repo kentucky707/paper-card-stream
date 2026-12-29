@@ -671,7 +671,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
     if (v.readyState >= 2) {
       bildlage(v);
       if (!ich.matte && !ich.gemessen) { if (formatSchaetzen()) { planStand = ''; melde(); } if (er.bereit) { const m = er.messe(v, ich.ecken, ich.mass, S.viele); if (m) { S.viele = false; ich.mass = m; ich.gemessen = true; leerSichern(); if (!erledigt[zk('eigen')]) ich.zonen = passendeZonen(ich.modus, m); notiz('Kartengröße gemessen'); melde(); planStand = ''; } } }
-      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { marken.abgleich(); verschicke(); if (S.anpassen) ablage.neustart(); else pruefeFriedhof(ablage, er, ich); funde = JSON.stringify([er.spuren.map(q => [q.id, q.name, q.versuche > 5, (q.umriss || q.q).map(a => a.map(n => Math.round(n / 2)))]), er.rest.map(r => r.map(n => Math.round(n / 8)))]); }
+      else if (er.bereit && er.suche(v, ich.ecken, ich.mass)) { if (!EINGEBETTET && deckDa()) Papiertokens.pruefe(er); marken.abgleich(); verschicke(); if (S.anpassen) ablage.neustart(); else pruefeFriedhof(ablage, er, ich); funde = JSON.stringify([er.spuren.map(q => [q.id, q.name, q.versuche > 5, (q.umriss || q.q).map(a => a.map(n => Math.round(n / 2)))]), er.rest.map(r => r.map(n => Math.round(n / 8)))]); }
       if (er.stoss && !(ich.matte && S.auto)) { const e = er.stoss; er.stoss = null; feldNachziehen(e); }
       passeAn(); karteninfo();
     }
@@ -714,7 +714,7 @@ async function spieltisch({ code, platz, name, modus, probe, solo, deck = null, 
   $('kartenform').onsubmit = async e => {
     e.preventDefault(); const n = $('welche').value.trim(); if (!n) return; const v = er.vorlagen.find(v => !v.gelernt && v.name.toLowerCase() === n.toLowerCase()) || er.vorlagen.find(v => v.name.toLowerCase() === n.toLowerCase()); if (v) return lerne(v.name, v.img, v.gelernt ? null : v.m);
     if (EINGEBETTET) return lerne(n, $('kartenausschnitt').toDataURL('image/jpeg', 0.85)); // ohne Scryfall: eigener Ausschnitt als Bild
-    $('welcheinfo').textContent = 'Suche …'; let k = null; try { k = await sucheKarte(n); } catch { } if (!k) return $('welcheinfo').textContent = 'Diese Karte habe ich nicht gefunden.'; const s = seiten(k)[0]; let m = null; try { m = (await ladeVorlage(s)).m; } catch { } lerne(s.name, s.img, m);
+    $('welcheinfo').textContent = 'Suche …'; const zu = gefragt, token = await Papiertokens.finde(n, er, zu.q); let k = null; if (!(token?.s < 0.36)) try { k = await sucheKarte(n); } catch { } if (gefragt !== zu) return; if (token && k?.name.toLowerCase() !== n.toLowerCase()) return lerne(token.name, token.img, token.m); if (!k) return $('welcheinfo').textContent = 'Diese Karte habe ich nicht gefunden.'; const s = seiten(k)[0]; let m = null; try { m = (await ladeVorlage(s)).m; } catch { } lerne(s.name, s.img, m);
   };
   $('verdeckt').onclick = () => lerne('Verdeckte Karte', null); $('kartenzu').onclick = () => $('kartendialog').close();
   async function deckLaden(text) {

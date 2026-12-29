@@ -423,6 +423,20 @@ class Erkenner {
   }
   // Frei liegende Karte: Hüllenrand mitprüfen. Gleiche Hüllen im Deck: der gefundene Anteil gilt danach zuerst.
   // Liegt genau auf der Karte jetzt eine andere, wie auf dem Friedhof? Rahmen und Textfeld ähneln sich, das sieht sonst wie halb verdeckt aus.
+  vertauscht(s, l, m, bewegt) {
+    if (s.streifen || l.sicht < 0.55 || !s.name && !s.m) return false;
+    // Etwas, das eine Karte nur teilweise verdeckt, ragt über sie hinaus: eine Nachbarkarte, ein Arm. Ist ringsum nichts, liegt eine Karte auf der anderen.
+    const b = abstandVon(s.q[0], s.q[1]), h = abstandVon(s.q[0], s.q[3]), T = homographie(EINHEIT, s.q), mm = 2 / this.f; let n = 0, voll = 0;
+    const andere = this.spuren.filter(a => a !== s && !a.fehlt && Math.hypot(a.x - s.x, a.y - s.y) < 140).map(a => homographie(a.q, EINHEIT));
+    for (const d of [14, 18, 22]) for (let i = 0; i < 80; i++) {
+      const t = i / 80 * 4, k = t | 0, f = t - k, u = [f, 1, 1 - f, 0][k], v = [0, f, 1, 1 - f][k], [x, y] = abbilden(T, 0.5 + (u - 0.5) * (1 + 2 * d / b), 0.5 + (v - 0.5) * (1 + 2 * d / h));
+      if (andere.some(A => { const [p, q] = abbilden(A, x, y); return p > -0.06 && q > -0.05 && p < 1.06 && q < 1.05; })) continue;
+      const X = Math.round(x / mm), Y = Math.round(y / mm); if (X < 0 || Y < 0 || X >= this.w || Y >= this.h) continue; n++; voll += m[Y * this.w + X];
+    }
+    if (voll > n * 0.06 || this.spuren.some(a => a !== s && !a.fehlt && a.ebene > s.ebene && Math.hypot(a.x - s.x, a.y - s.y) < 75 && Math.hypot(a.x - s.x, a.y - s.y) > 20)) return false;
+    const p = aehnlich(lokal(l.m), lokal(s.m)); if (p > 0.6) return false;
+    s.anders = (s.anders || 0) + 1; return true;
+  }
   ersetzt(s) {
     if (s.verdeckt || !this.vorlagen.length || (s.teils = (s.teils || 0) + 1) > 6 && s.teils % 8) return false;
     const t = this.bestimme(s.q, null, this.anteil || 0.94); return !!t && t.v.name !== s.name && t.p > 0.68 && t.abstand > 0.2;
@@ -442,6 +456,14 @@ class Erkenner {
     }
     if (this.sicher(best) && !this.anteil) { const n = this.anteilStimmen[best.anteil] = (this.anteilStimmen[best.anteil] || 0) + 1; if (n >= 3) this.anteil = best.anteil; }
     return best;
+  }
+  // Auf einem Stapel ragen die unteren Karten ein paar Millimeter hervor, der Umriss gehört dann zu keiner einzelnen Karte.
+  // Deshalb Lagen in Kartengröße rund um den Umriss probieren, je Versuch eine Drehung.
+  ausStapel(q, versuch) {
+    const [mx, my] = mitteVon(q), w = winkelVon(q) + [0, 0.045, -0.045][versuch % 3], a = this.anteil || 0.94, g = this.spuren.filter(s => s.frei && s.name && !s.verdeckt).map(s => Math.sqrt(flaecheVon(s.q) / KARTE.b / KARTE.h)).sort((x, y) => x - y), mass = Math.min(g[g.length >> 1] || 1 / a, Math.sqrt(flaecheVon(q) / KARTE.b / KARTE.h)); let nah = null;
+    for (const dy of [0, 3, -3]) for (const dx of [0, 3, -3]) { const t = this.bestimme(viereck(mx + dx, my + dy, w, KARTE.b * mass, KARTE.h * mass), null, a); if (t && t.p > (nah?.p ?? 0)) nah = t; }
+    if (!nah || nah.p < 0.45 || nah.abstand < 0.1) return null;
+    const t = this.bestimme(this.nachziehen(nah), null, a); return this.sicher(t) && t.v.name === nah.v.name && t.abstand > 0.2 ? { ...t, neueLage: true } : null;
   }
   nachziehen({ q, v, anteil }) {
     let best = -1; const wert = n => aehnlich(lokal(this.merkmal(n, null, anteil).m), v.l), nimm = n => { const p = wert(n); if (p > best) { best = p; q = n; } }; nimm(q);
@@ -541,6 +563,8 @@ class Erkenner {
     for (const s of this.spuren.slice().sort((a, b) => b.ebene - a.ebene)) { // oberste zuerst
       if (bewegt(s.q)) { bleibt.push(s); this.raeume(offen, s.q, 3); continue; }
       const l = this.liegt(s, m); s.da = l.anteil;
+      // Liegt jetzt eine andere Karte darauf? Dann ist hier etwas Neues, auch wenn Rahmen und Textfeld gleich aussehen und die neue Karte noch keinen Namen hat.
+      if (l.anteil < 0.92 && this.vertauscht(s, l, m, bewegt)) { if (s.anders > 1) { weg.push(s); continue; } } else s.anders = 0;
       if (l.anteil < 0.72 && s.name && !s.verdeckt) {
         // Frei sichtbar, nur anders beleuchtet? Sonst: an Ort und Stelle gedreht, also getappt oder enttappt?
         const p = aehnlich(l.m, s.m, s.zellen); if (p > 0.92) l.anteil = 1, l.zellen = null;
@@ -666,6 +690,7 @@ class Erkenner {
     const allein = (a, b) => { const T = homographie(EINHEIT, a.q), B = homographie(b.q, EINHEIT), w = this.w, mm = 2 / this.f; let n = 0, voll = 0; for (let v = 0.02; v < 1; v += 0.02) for (let u = 0.02; u < 1; u += 0.03) { const [x, y] = abbilden(T, u, v), [r, s] = abbilden(B, x, y); if (r > 0 && r < 1 && s > 0 && s < 1) continue; const X = (x / mm) | 0, Y = (y / mm) | 0; if (X < 0 || Y < 0 || X >= w || Y >= this.h) continue; n++; voll += m[Y * w + X]; } return n ? voll / n : 0; };
     for (const a of liste) for (const b of liste) {
       if (a === b || aus.has(a) || aus.has(b) || a.ebene < b.ebene) continue; const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > 15 || Math.abs(Math.sin(a.w - b.w)) > 0.5 && d >= 8) continue;
+      if (!a.streifen && !b.streifen && !a.name !== !b.name && !a.fehlt && !b.fehlt) { aus.add(a.name ? b : a); continue; } // Rest der Karte darunter
       let weg = b; if (d >= 8 && (a.streifen || b.streifen || this.bewegt?.(a.q) || this.bewegt?.(b.q))) continue; // bekannter Stapel, oder gerade bewegt sich etwas
       if (d >= 8) { const fa = allein(a, b), fb = allein(b, a); if (Math.min(fa, fb) > 0.55) continue; weg = fa < fb ? a : b; }
       const bleibt = weg === a ? b : a; aus.add(weg);
@@ -706,7 +731,7 @@ class Erkenner {
       if (s.bekannt !== this.vorlagen.length) { s.bekannt = this.vorlagen.length; s.versuche = 0; }
       if (!s.t && performance.now() > ende) continue;
       if (!s.t && (s.versuche = (s.versuche || 0) + 1) > 6 && this.runde % 4) continue; // bleibt sie unbekannt, seltener prüfen
-      const t = s.t || this.bestimmeFrei(s.q); s.t = null; if (t?.neueLage) { this.setze(s, t.q); this.aussehen(s, m); } const ok = this.sicher(t);
+      let t = s.t || this.bestimmeFrei(s.q); if (!s.name && !s.t && !this.sicher(t) && s.versuche > 1) t = this.ausStapel(s.q, s.versuche) || t; s.t = null; if (t?.neueLage) { this.setze(s, t.q); this.aussehen(s, m); } const ok = this.sicher(t);
       if (ok) {
         for (const n in s.stimmen) s.stimmen[n] *= 0.8; s.stimmen[t.v.name] = (s.stimmen[t.v.name] || 0) + t.p; s.verdeckt = false; s.vermutet = false;
         const [n, p] = Object.entries(s.stimmen).sort((a, b) => b[1] - a[1])[0]; if (p > 0.9 || t.p > 0.8) { if (s.name !== n) { s.img = null; const alt = [...this.fort, ...spuren.filter(a => a.fehlt && a !== s)].filter(a => a.name === n).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0]; if (alt && !spuren.some(a => a !== alt && a.id === alt.id)) { this.fort = this.fort.filter(a => a !== alt); if (spuren.includes(alt)) spuren.splice(spuren.indexOf(alt), 1); s.id = alt.id; s.basis = alt.basis; s.getappt = alt.getappt; } } s.name = n; if (t.v.name === n) { s.img = t.v.img; if (Math.cos(winkelVon(t.q) - s.w) < 0) { this.setze(s, kopfueber(s.q)); this.aussehen(s, m); } } }

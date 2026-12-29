@@ -19,6 +19,8 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 
 **Erkennung:** läuft im Browser des Spielers, dem die Karten gehören. Verglichen wird nur mit der eigenen Deckliste. Karten müssen nicht einzeln zugeordnet werden. Leserichtung und ein farbiger Hüllenrand werden mitgeprüft. Offene oder falsche Karten antippen und benennen, das Aussehen wird gemerkt. Unerkannte Karten zeigt das digitale Spielbrett als Foto mit gestricheltem Rand, leeren Tisch nie. Lichtwechsel werden laufend herausgerechnet. Eine erkannte Karte wird verfolgt und behält Namen und Kennung, wenn sie getappt, verschoben oder kurz verdeckt wird. Standardländer erkennt die App am Manasymbol, die Illustration auf dem Spielbrett kann abweichen. Von Stapeln wird meist nur die oberste Karte erkannt.
 
+**Tokens aus Papier:** Liegt eine echte Token-Karte auf dem Tisch, erkennt die App sie wie jede andere Karte, auch wenn sie nicht zum Deck gehört. Bleibt eine offen, lässt sie sich antippen und benennen. Unbekannte Karten werden dafür mit einem Verzeichnis aller Token-Bilder von Scryfall verglichen.
+
 **Tokens und Counter:** Unter „Tokens und Counter“ legst du virtuelle Tokens auf dein Feld, vorgeschlagen passend zum geladenen Deck oder über die Suche (Bilder von Scryfall), auch als Kopie einer liegenden Karte. Karte oder Token antippen, um Counter aufzulegen. Counter wandern mit der erkannten Karte mit und verschwinden, wenn sie länger als etwa eineinhalb Minuten nicht mehr daliegt. Tokens weichen echten Karten aus. Schneller geht es am Rechner: Maus auf Token oder Karte, dann T tappen, + und − für +1/+1, C Counter-Auswahl, L letzter Counter noch einmal, K Kopie als Token, Entf entfernen, Strg+Z rückgängig, ? Übersicht. Strg oder Umschalt und Klick wählt mehrere aus. Rechtsklick (am Touchscreen lange drücken) auf eine freie Stelle legt genau dort ein Token an, Rechtsklick auf eine Karte zeigt ihre Aktionen. Am Handy stehen dieselben Aktionen im Menü der Karte. Die App rechnet und prüft nichts. Die Zeichen auf den Countern sind eigene Zeichnungen, weil Wizards die Verwendung seiner Symbole in Fanprojekten nicht erlaubt.
 
 **Tisch:** Oben liegt das Feld des Gegenübers, unten das eigene, die Kreaturen beider Seiten treffen sich in der Mitte. Dazwischen stehen Namen, Lebenspunkte und wer am Zug ist. „Eigenes Feld zeigen“ unter „Anzeige“ blendet die untere Hälfte aus, dann wird das Feld des Gegenübers größer. Eine eigene Karte antippen öffnet Counter und Tokens.
@@ -63,6 +65,8 @@ Oberfläche, um Magic mit echten Karten aus der Ferne zu spielen. Reine Webseite
 | `decks.js` | „Meine Decks“: speichern, auswählen, Export und Import |
 | `sicherung.js` | Schützt die Decks: dauerhafter Speicher, Zweitkopie, Abgleich mit einer Sicherungsdatei |
 | `einlesen.js` | Karten per Kamera ins Deck aufnehmen |
+| `papiertokens.js` | Erkennt Token-Karten aus Papier, die nicht im Deck stehen |
+| `daten/tokens.json` | Fingerabdrücke aller Token-Bilder, erzeugt von `werkzeug/tokens.py` |
 | `kartensuche.js` | Sucht eine gefilmte Karte unter allen Karten (läuft als Worker) |
 | `daten/karten.bin` | Fingerabdrücke aller Kartenbilder, erzeugt von `werkzeug/verzeichnis.py` |
 | `spielcheck.js`, `spielcheck.css` | Prüfung vor dem Spiel |

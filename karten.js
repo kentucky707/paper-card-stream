@@ -21,7 +21,7 @@ function liesDeckliste(text) {
   const aus = new Map(); for (const { name, set, nr } of deckzeilen(text)) aus.set([name.toLowerCase(), set, nr].join('|'), { name, set, nr }); // mehrere Ausgaben derselben Karte bleiben getrennt
   return [...aus.values()].slice(0, 250);
 }
-const seiten = k => (/^(placeholder|missing)$/.test(k.image_status) ? [] : k.image_uris ? [k] : k.card_faces || []).filter(s => BILD_OK.test(s.image_uris?.normal || '')).map(s => ({ name: k.name, img: s.image_uris.normal, klein: s.image_uris.small, typ: k.type_line }));
+const seiten = k => (/^(placeholder|missing)$/.test(k.image_status) ? [] : k.image_uris ? [k] : k.card_faces || []).filter(s => BILD_OK.test(s.image_uris?.normal || '')).map(s => ({ name: k.layout === 'double_faced_token' ? s.name : k.name, img: s.image_uris.normal, klein: s.image_uris.small, typ: k.layout === 'double_faced_token' ? s.type_line : k.type_line }));
 async function sucheKarte(name) {
   let k = await frage('/cards/named?fuzzy=' + encodeURIComponent(name));
   if (!k) k = (await frage('/cards/search?q=' + encodeURIComponent(`lang:any "${name.replace(/"/g, '')}"`)))?.data?.[0]; // auch deutsche Namen

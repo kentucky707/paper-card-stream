@@ -17,7 +17,7 @@ function fingerabdruck(m) {
   });
   return aus;
 }
-const bits = v => { v -= (v >>> 1) & 0x55555555; v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24; };
+const bitzahl = v => { v -= (v >>> 1) & 0x55555555; v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24; };
 
 // Vierecke mit Kartenform aus Kanten. bild: { width, height, data } in Farbe
 function kartenumrisse(bild) {
@@ -55,7 +55,7 @@ class Kartensuche {
   naechste(f, anzahl = 6) {
     const t = this.tafel, aus = []; let grenze = 1e9;
     for (let i = 0, o = 0; i < this.n; i++, o += WORTE) {
-      let s = 0; for (let w = 0; w < WORTE && s < grenze; w++) s += bits(t[o + w] ^ f[w]);
+      let s = 0; for (let w = 0; w < WORTE && s < grenze; w++) s += bitzahl(t[o + w] ^ f[w]);
       if (s < grenze) { aus.push({ i, s }); aus.sort((a, b) => a.s - b.s); if (aus.length > anzahl) aus.pop(); if (aus.length === anzahl) grenze = aus[anzahl - 1].s; }
     }
     return aus;
