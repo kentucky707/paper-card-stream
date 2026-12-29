@@ -1,9 +1,10 @@
 // Videochat: Webcam am Spielgerät. Klein und sparsam, weil das Tischbild Vorrang hat. Das Mikrofon schaltet man getrennt (app.js).
 const Gesicht = {
-  // tun: melde(daten), sende(stream), stoppe(), pause(ja), name(), notiz(text), fehler(e), lies(k, sonst), merke(k, wert)
+  // tun: melde(daten), sende(stream), stoppe(), pause(ja, platz), name(platz), notiz(text), fehler(e), lies(k, sonst), merke(k, wert)
   baue(tun) {
-    const $ = id => document.getElementById(id), kasten = $('gesichter'), bild = $('gesichtbild'), deins = $('gegnergesicht'), meins = $('meingesicht');
-    let strom = null, stromDa = false, wartet = false, duAn = false, zu = false, lauf = 0, platz = tun.lies('gesichtplatz', null);
+    const $ = id => document.getElementById(id), kasten = $('gesichter'), bild = $('gesichtbild'), meins = $('meingesicht');
+    const andere = new Map(); // Platz -> { an, da, e, v, t }: wer sonst noch zu sehen ist
+    let strom = null, wartet = false, zu = false, lauf = 0, platz = tun.lies('gesichtplatz', null);
     if (![platz?.x, platz?.y, platz?.b].every(Number.isFinite)) platz = null;
 
     /* Lage: angedockt in der Seitenleiste oder frei verschoben, dann immer ganz im Fenster */
@@ -28,10 +29,11 @@ const Gesicht = {
     addEventListener('resize', () => platz && lege());
 
     const male = () => {
-      const da = duAn || !!strom, name = tun.name() || 'Gegner';
+      const l = [...andere].filter(([, g]) => g.an).sort(([a], [b]) => a - b), da = l.length > 0 || !!strom, gitter = l.length > 1;
       kasten.hidden = !da || zu; $('gesichtzeigen').hidden = !da || !zu;
-      deins.hidden = !duAn; meins.hidden = !strom; kasten.classList.toggle('beide', duAn && !!strom);
-      $('gesichttext').textContent = !duAn ? `Du, ${name} ohne Webcam` : stromDa ? name : `Bild von ${name} kommt …`;
+      for (const [p, g] of andere) { if (g.an && g.e.parentNode !== bild) { meins.before(g.e); g.v.play().catch(() => { }); } else if (!g.an) g.e.remove(); g.t.textContent = g.da ? tun.name(p) : `Bild von ${tun.name(p)} kommt …`; }
+      meins.hidden = !strom; kasten.classList.toggle('beide', l.length === 1 && !!strom); kasten.classList.toggle('gitter', gitter); // ab zwei Gesichtern gleich große Kacheln
+      $('gesichttext').textContent = 'Du, sonst hat niemand die Webcam an'; $('gesichttext').hidden = l.length > 0;
       $('gesicht').textContent = strom ? 'Webcam ausschalten' : wartet ? 'Nicht mehr warten' : 'Webcam einschalten'; $('gesicht').setAttribute('aria-pressed', !!strom || wartet);
     };
     const stand = () => tun.melde({ t: 'gesicht', an: !!strom, will: !zu });
@@ -57,17 +59,19 @@ const Gesicht = {
     }
     $('gesicht').onclick = () => { if (!strom && !wartet) return an(); if (wartet) kamera.melde(''); aus(); stand(); male(); };
 
-    deins.onplaying = () => { stromDa = true; male(); };
-    const leere = () => { stromDa = duAn = false; deins.srcObject = null; };
+    const hole = p => { let g = andere.get(p); if (!g) {
+      const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true }), t = document.createElement('p'), e = document.createElement('div'); e.className = 'gesichtkachel'; e.append(v, t); g = { an: false, da: false, e, v, t }; andere.set(p, g); v.onplaying = () => { g.da = true; male(); };
+    } return g; };
+    const leere = p => { const g = hole(p); g.an = g.da = false; g.v.srcObject = null; };
     male(); lege();
     return {
       male, video: meins, laeuft: () => !!strom,
-      verbunden(da) { if (da) stand(); else leere(); male(); },
-      stream(s) { stromDa = false; deins.srcObject = s; deins.play().catch(() => { }); male(); },
-      daten(d) { // Meldung des Gegenübers: sendet er, und will er mein Bild sehen?
-        if (d.an === true && !duAn) tun.notiz(`${tun.name() || 'Gegner'} hat die Webcam eingeschaltet`);
-        if (d.an === true) duAn = true; else leere();
-        tun.pause(d.will === false); male();
+      verbunden(p, da) { if (da) stand(); else leere(p); male(); },
+      stream(p, s) { const g = hole(p); g.da = false; g.v.srcObject = s; g.v.play().catch(() => { }); male(); },
+      daten(p, d) { // Meldung eines Mitspielers: sendet er, und will er mein Bild sehen?
+        const g = hole(p); if (d.an === true && !g.an) tun.notiz(`${tun.name(p)} hat die Webcam eingeschaltet`);
+        if (d.an === true) g.an = true; else leere(p);
+        tun.pause(d.will === false, p); male();
       },
     };
   },

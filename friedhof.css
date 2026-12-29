@@ -1,6 +1,6 @@
 /* Friedhof durchsuchen */
 .friedhofzahl{position:absolute;z-index:21;min-width:34px;min-height:30px;padding:0 9px;transform:translateX(-100%);border-radius:99px;background:var(--akzent);color:var(--auf);border:2px solid var(--auf);font-weight:750;font-size:15px;line-height:1;font-variant-numeric:tabular-nums;box-shadow:0 1px 5px #000a;pointer-events:auto;cursor:pointer}
-#flaeche.gemeinsam .friedhofzahl{min-width:24px;min-height:22px;padding:0 6px;font-size:13px}
+#flaeche.gemeinsam .friedhofzahl,.kleinfeld .friedhofzahl,.sitz #meinfeld .friedhofzahl{min-width:24px;min-height:22px;padding:0 6px;font-size:13px}
 #friedhofdialog{max-width:940px;max-height:calc(100dvh - 24px);overflow:auto}.friedhofkopf{display:flex;justify-content:space-between;align-items:start;gap:16px}.friedhofkopf h2,.friedhofkopf p{margin:0}.friedhofkopf p{margin-top:4px}
 #friedhofdialog input[type=search]{width:100%;margin:14px 0}.friedhofmitte{display:grid;grid-template-columns:1fr 270px;gap:20px;align-items:start}#friedhofdialog.leer .friedhofmitte{display:none}
 .friedhofkarten{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;max-height:56dvh;overflow:auto;padding:4px;align-content:start}.friedhofkarten button{padding:0;border:0;background:none;min-height:0;border-radius:7px;line-height:1.2}.friedhofkarten button[aria-pressed=true]{outline:4px solid var(--akzent)}

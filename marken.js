@@ -255,7 +255,7 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
     const tappen = kn(ids.some(i => tokenVon(i) && !tokenVon(i).getappt) ? 'Tappen' : 'Enttappen', () => { tappe(ids); male(); }, 'haupt');
     const tun = mehrere ? [...(ids.some(i => i < 0) ? [tappen] : []), kopie, ...(ids.some(i => i < 0) ? [weg] : [])]
       : t ? [tappen, ...(t.n > 1 ? [kn('Eins abtrennen', () => { if (M.tokens.length < 60) t.n--; lege(t); male(); })] : []), kopie, weg, sammeln]
-      : s ? [...(s.name && s.img ? [kn('Gegner groß zeigen', () => { zeigeGegner(s.name); karte.close(); }), kopie] : []), kn(s.name ? 'Name korrigieren' : 'Karte benennen', () => { karte.close(); korrigiere(s); }), sammeln] : [];
+      : s ? [...(s.name && s.img ? [kn('Allen groß zeigen', () => { zeigeGegner(s.name); karte.close(); }), kopie] : []), kn(s.name ? 'Name korrigieren' : 'Karte benennen', () => { karte.close(); korrigiere(s); }), sammeln] : [];
     const summe = new Map(); for (const i of ids) for (const [n, z] of listeVon(i)) summe.set(n, [...(summe.get(n) || []), z]);
     const zahl = l => { const a = l.length < ids.length ? 0 : Math.min(...l), b = Math.max(...l); return a === b ? a : `${a}–${b}`; }, alt = karte.scrollTop;
     karte.replaceChildren(el('div', { className: 'markenkopf' }, ...(img ? [el('img', { src: img, alt: name })] : []), el('div', {}, el('h2', { textContent: name }), ...(t?.wert && !img ? [el('p', { textContent: t.wert })] : []), el('div', { className: 'schnell' }, ...tun), ...(t ? [stufe('Anzahl', t.n, tu(() => { t.n = Math.max(1, t.n - 1); }), tu(() => { t.n = Math.min(999, t.n + 1); }), '')] : []),
@@ -283,7 +283,7 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
         el('div', { className: 'schnell' }, kn('Eigenes Token …', () => { feldmenue.close(); X.token(ort); }), Object.assign(kn('Rückgängig', () => { feldmenue.close(); X.zurueck(); }), { disabled: !frueher.length })));
       if (online) { s.zeigeDeck(); if (e.pointerType !== 'touch') feld.focus(); } return;
     }
-    const wahl = gewaehlt(), ids = z.fremd ? [] : wahl.includes(z.id) ? wahl : [z.id], q = z.fremd ? fremde(z.id) : null, tokens = ids.filter(i => i < 0), s = ids.length === 1 && ids[0] > 0 ? spurVon(ids[0]) : null; if (!q && !ids.some(gibts)) return;
+    const wahl = gewaehlt(), ids = z.fremd ? [] : wahl.includes(z.id) ? wahl : [z.id], q = z.fremd ? fremde(z) : null, tokens = ids.filter(i => i < 0), s = ids.length === 1 && ids[0] > 0 ? spurVon(ids[0]) : null; if (!q && !ids.some(gibts)) return;
     const p = (t, taste, f, aus) => el('button', { type: 'button', disabled: !!aus, onclick: () => { feldmenue.close(); f(); } }, el('span', { textContent: t }), ...(taste ? [el('kbd', { textContent: taste })] : []));
     const name = q ? q.name || 'Noch nicht erkannte Karte' : ids.length > 1 ? `${ids.length} ausgewählt` : (tokenVon(ids[0]) || s)?.name || 'Noch nicht erkannte Karte', vorl = q ? q.name && (q.img || q.token) ? [q] : [] : vorlagen(ids);
     oeffneBei(e, el('h3', { textContent: name }), ...(q ? [] : [...(tokens.length ? [p(tokens.some(i => !tokenVon(i).getappt) ? 'Tappen' : 'Enttappen', 'T', () => tappe(ids))] : []), p('+1/+1-Counter auflegen', '+', () => zaehle(ids, '+1/+1', 1)), p('+1/+1-Counter wegnehmen', '−', () => zaehle(ids, '+1/+1', -1), !ids.some(i => listeVon(i).some(m => m[0] === '+1/+1'))), p('Alle Counter …', 'C', () => X.menue(ids)), ...(zuletzt === '+1/+1' ? [] : [p(`Noch einmal ${zuletzt}`, 'L', () => zaehle(ids, zuletzt, 1))])]),
@@ -295,7 +295,7 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
   const TASTEN = [['T', 'Token tappen oder enttappen'], ['+  −', '+1/+1-Counter auflegen oder wegnehmen'], ['C', 'Alle Counter zur Auswahl öffnen'], ['L', 'Den zuletzt gewählten Counter noch einmal auflegen'], ['K', 'Kopie als Token auf dein Feld legen, auch von Karten des Gegners'], ['Entf', 'Token entfernen'], ['Strg + Z', 'Letzten Schritt zurücknehmen'], ['Strg + Klick', 'Mehrere auswählen und zusammen bearbeiten'], ['Rechtsklick', 'Auf freier Stelle: Token dort anlegen. Auf einer Karte: alle Aktionen'], ['A', 'Alle eigenen Tokens auswählen'], ['Esc', 'Auswahl aufheben'], ['?', 'Diese Übersicht']];
   document.getElementById('tastendialog')?.remove();
   const hilfe = dialog('tastendialog', 'Tastenkürzel', el('h2', { textContent: 'Tastenkürzel' }), el('p', { textContent: 'Zeig mit der Maus auf ein Token oder eine Karte und drück die Taste. Klicken musst du nicht.' }), el('dl', {}, ...TASTEN.flatMap(([k, was]) => [el('dt', {}, el('kbd', { textContent: k })), el('dd', { textContent: was })])),
-    el('p', { className: 'klein', textContent: 'Echte Karten tappst du am Tisch, die Kamera sieht das. Hältst du die Maustaste auf einer Karte gedrückt, sehen sie beide groß.' }), kn('Schließen', () => hilfe.close(), 'haupt'));
+    el('p', { className: 'klein', textContent: 'Echte Karten tappst du am Tisch, die Kamera sieht das. Hältst du die Maustaste auf einer Karte gedrückt, sehen sie alle groß.' }), kn('Schließen', () => hilfe.close(), 'haupt'));
   X.hilfe = () => { if (!document.querySelector('dialog[open]')) hilfe.showModal(); };
   X.kurz = id => id < 0 ? 'T tappen · + − Counter · C Auswahl · K Kopie · ? alle' : '+ − Counter · C Auswahl · K Kopie als Token · ? alle';
   taste = e => {
@@ -308,7 +308,7 @@ function neu({ er, ich, lies, merke, geaendert, notiz, online, korrigiere, zeige
     const mach = f => { e.preventDefault(); f(); if (karte.open && ziel) { ziel.ids = ziel.ids.filter(gibts); if (ziel.ids.length) male(); else karte.close(); } };
     if (k === '?') return mach(X.hilfe); if (k === 'Escape') { if (!offen && (wahl.length || X.sammelt)) mach(X.waehleAb); return; }
     if (k === 'a' && !offen) return mach(() => { for (const t of M.tokens) X.wahl.add(t.id); if (M.tokens.length) zeigeWahl(); });
-    if (k === 'k' && u?.fremd && !offen) return mach(() => { const q = fremde(u.id); if (q?.name && (q.img || q.token)) kopiere([q]); });
+    if (k === 'k' && u?.fremd && !offen) return mach(() => { const q = fremde(u); if (q?.name && (q.img || q.token)) kopiere([q]); });
     if (!ids.length) return;
     if (k === 't') mach(() => tappe(ids)); else if (k === '+') mach(() => zaehle(ids, '+1/+1', 1)); else if (k === '-') mach(() => zaehle(ids, '+1/+1', -1)); else if (k === 'l') mach(() => zaehle(ids, zuletzt, 1));
     else if (k === 'c') { e.preventDefault(); if (offen) karte.close(); else X.menue(ids); } else if (k === 'k') mach(() => kopiere(vorlagen(ids))); else if (k === 'Delete') mach(() => { entferne(ids); if (X.wahl.size) zeigeWahl(); });
