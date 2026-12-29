@@ -76,3 +76,5 @@ textarea{font:15px/1.5 ui-monospace,Consolas,monospace;width:100%;color:inherit;
 @media(min-width:821px) and (max-width:1430px){header{gap:6px;padding:0 12px}header strong{margin-right:2px}#tisch .reiter svg{width:17px;height:17px}.reiter button{gap:6px}.reiter button{padding:0 10px}header>button{padding:4px 9px;font-size:14px}#netzstatus{font-size:13px}}
 @media(min-width:821px) and (max-width:1140px){#tisch header strong{display:none}}
 @media(min-width:821px) and (max-width:1300px){#tisch .reiter svg{display:none}}
+#werkzeug .mehr>div>button{border:0;background:none;text-align:left;padding:4px 8px;margin:0 -8px}#werkzeug .mehr>div>button:hover{background:color-mix(in srgb,var(--text) 8%,transparent)}#werkzeug .mehr .klein{margin:6px 0 2px;border-top:1px solid var(--linie);padding-top:8px}
+#meinbild h3{font-size:17px;margin-bottom:6px}#meinbild canvas{display:block;width:100%;border-radius:8px;border:1px solid var(--linie)}#partiedeckfeld{margin:14px 0}#partiedeckfeld select{color:var(--text)}#kartedeck{font-size:15px}
