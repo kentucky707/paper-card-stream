@@ -16,8 +16,6 @@
 .stufe{display:grid;grid-template-columns:auto 1fr 44px 40px 44px;gap:6px;align-items:center;text-align:center;margin-top:6px}.stufe>span:not(.marke){text-align:left}.stufe>.marke{--marke:28px}.stufe button{padding:0}
 .raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px}.raster button{display:flex;align-items:center;gap:8px;padding:5px 9px;text-align:left;font-size:14px;line-height:1.2}.raster .marke{--marke:28px;flex:none}
 @media(max-width:560px){.markenkopf{grid-template-columns:1fr}.markenkopf>img{width:130px}}
-.marke.wuerfel{border-radius:calc(var(--marke,24px)*.24)}.marken.eng .wuerfel i{display:none}.marke.unsicher{border-style:dashed;background:var(--warn)}
-.wuerfelzeile{display:flex;flex-wrap:wrap;gap:6px;align-items:end;margin-bottom:12px}.wuerfelzeile input{width:84px}.wuerfelzeile button{min-height:44px;padding:4px 9px}.wuerfelzeile button[aria-pressed=true]{outline:3px solid var(--akzent);outline-offset:-1px}.wuerfelzeile .marke{--marke:26px}.wuerfelzeile p{flex-basis:100%;margin:0}
 /* Markierung beim Zeigen: bleibt stehen, bis sie weggenommen wird */
 .zeiger{position:absolute;z-index:22;border:4px solid var(--warn);border-radius:9px;box-shadow:0 0 0 2px #0009,0 0 16px 3px color-mix(in srgb,var(--warn) 60%,transparent);pointer-events:none;animation:zeiger .35s ease-out}.zeiger.kreis{border-radius:50%}@keyframes zeiger{from{transform:scale(1.5);opacity:0}}
 @media(prefers-reduced-motion:reduce){.zeiger{animation:none}}
@@ -36,3 +34,11 @@
 #feldmenue{position:fixed;margin:0;padding:12px;width:min(400px,calc(100vw - 16px));max-height:min(620px,calc(100dvh - 16px));overflow:auto}#feldmenue::backdrop{background:#0003}#feldmenue h3{margin:12px 0 6px}#feldmenue>h3:first-child,#feldmenue>form:first-child{margin-top:0}
 #feldmenue>button{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;min-height:40px;padding:4px 10px;margin-top:4px;text-align:left;font-size:15px}#feldmenue kbd{padding:1px 8px;font-size:13px;border:1px solid var(--linie);border-radius:6px;color:var(--leise);white-space:nowrap}
 #feldmenue .tokenliste{grid-template-columns:repeat(4,1fr);gap:6px;max-height:300px}#feldmenue .tokenliste button{font-size:12px}.tokenliste button>i{aspect-ratio:488/680;border-radius:6px;background:var(--feld)}#feldmenue .tokensuche input{min-width:0}
+/* Eigene Tokens auf dem Spielfeld verschieben */
+#meinfeld.greifbar{cursor:grab}#flaeche.tokenzug,#flaeche.tokenzug *{cursor:grabbing!important}#flaeche.tokenzug .digital *{transition:none}#flaeche.tokenzug #digital *{transition:left .1s linear,top .1s linear}
+/* Digitale Plätze für Tokens neben den Zonen, gleiche Tokens als Stapel */
+.tokenplatz{position:absolute;border:1px dashed color-mix(in srgb,var(--akzent) 55%,var(--linie));border-radius:8px}.tokenplatz.ziel{background:color-mix(in srgb,var(--akzent) 18%,transparent);border-style:solid}.tokenplatz b{position:absolute;left:2px;bottom:100%;font-size:12px;line-height:17px;font-weight:600;color:var(--leise);white-space:nowrap}
+.karte.token.stapel{box-shadow:0 0 0 2px var(--akzent),4px -4px 0 1px var(--flaeche),4px -4px 0 2px var(--akzent),0 2px 8px #0009}
+#markendialog .verbund{width:max-content;max-width:100%;margin-top:10px}#markendialog .verbund button{border:0;background:none;min-height:36px;font-size:15px}#markendialog .verbund button[aria-pressed=true]{background:var(--akzent);color:var(--auf)}
+.tokenplatz button{position:absolute;right:4px;top:4px;bottom:4px;min-height:0;padding:0;border:1px dashed var(--linie);background:none;color:var(--leise);font-size:22px;line-height:1;pointer-events:auto}.tokenplatz button:hover{color:var(--text);border-color:var(--akzent)}
+@media(max-width:820px){.tokenplatz b{max-width:100%;overflow:hidden;text-overflow:ellipsis}}

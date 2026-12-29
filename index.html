@@ -5,12 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="marken.css">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="tisch.css">
-<link rel="stylesheet" href="decks.css"><link rel="stylesheet" href="nachschlag.css"><link rel="stylesheet" href="wurf.css"><link rel="stylesheet" href="gesicht.css"><link rel="stylesheet" href="gesten.css"><link rel="stylesheet" href="friedhof.css"><script src="wurf.js" defer></script></head><body>
+<link rel="stylesheet" href="decks.css"><link rel="stylesheet" href="nachschlag.css"><link rel="stylesheet" href="wurf.css"><link rel="stylesheet" href="gesicht.css"><link rel="stylesheet" href="gesten.css"><link rel="stylesheet" href="friedhof.css"><link rel="stylesheet" href="spielcheck.css"><script src="wurf.js" defer></script></head><body>
 
 <svg hidden xmlns="http://www.w3.org/2000/svg">
   <symbol id="z-tisch" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 12h18M7 7v2M12 7v2M7 15v2M12 15v2M17 15v2"/></symbol>
   <symbol id="z-feld" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8.500 7.500h7v9h-7z"/></symbol>
-  <symbol id="z-counter" viewBox="0 0 24 24"><circle cx="9" cy="9" r="5.500"/><circle cx="15" cy="15" r="5.500"/><path d="M15 12.800v4.400M12.800 15h4.400"/></symbol>
   <symbol id="z-decks" viewBox="0 0 24 24"><path d="M9 3h10v14H9zM9 6H5v15h11v-4"/></symbol></svg>
 <main id="start" class="seite">
   <header><strong>Tafelrunde</strong><nav id="startreiter" class="reiter"><button type="button" data-zu="spielen" aria-current="true"><svg aria-hidden="true"><use href="#z-tisch"/></svg><span>Spielen</span></button><button type="button" data-zu="decks"><svg aria-hidden="true"><use href="#z-decks"/></svg><span>Decks</span></button></nav></header>
@@ -48,7 +47,7 @@
 </main>
 
 <main id="tisch" hidden>
-  <header><strong>Tafelrunde</strong><nav id="reiter" class="reiter"><button data-sicht="gegner"><svg aria-hidden="true"><use href="#z-tisch"/></svg><span>Tisch</span></button><button data-sicht="eigen"><svg aria-hidden="true"><use href="#z-feld"/></svg><span>Mein Feld</span></button><button data-sicht="eigen" data-eigen="marken"><svg aria-hidden="true"><use href="#z-counter"/></svg><span>Tokens und Counter</span></button><button data-sicht="decks"><svg aria-hidden="true"><use href="#z-decks"/></svg><span>Decks</span></button></nav>
+  <header><strong>Tafelrunde</strong><nav id="reiter" class="reiter"><button data-sicht="gegner"><svg aria-hidden="true"><use href="#z-tisch"/></svg><span>Tisch</span></button><button data-sicht="eigen"><svg aria-hidden="true"><use href="#z-feld"/></svg><span>Einrichten</span></button><button data-sicht="decks"><svg aria-hidden="true"><use href="#z-decks"/></svg><span>Decks</span></button></nav>
     <span id="netzstatus" role="status"></span><button id="hilfe" class="still">Anleitung</button><button id="koppeln" class="still">Kamera verbinden</button><button id="einladen" class="still">Mitspieler einladen</button></header>
   <section id="mitte">
     <div id="anleitung" hidden></div>
@@ -79,10 +78,13 @@
       <label>Mikrofon<select id="tonwahl"></select></label><p id="toninfo" role="status" hidden></p></details>
     <button id="gesichtzeigen" class="still" hidden>Videochat wieder einblenden</button>
     </div>
+    <button id="pruefung" class="still" title="Prüft Kamera, Schärfe, Ton und Verbindung und nennt die Lösung, wenn etwas fehlt">Vor dem Spiel prüfen</button>
     <div class="gruppe" id="partieteil"><button id="partie" class="still">Nächste Partie</button></div>
     <p id="messung" hidden></p>
+    <section id="meinbild" hidden><h3>Mein Kamerabild</h3><canvas></canvas></section>
     <section id="lupe" hidden><canvas width="640" height="640"></canvas>
       <form id="suche"><input id="kartenname" aria-label="Kartenname" placeholder="Kartenname"><button>Karte zeigen</button></form><img id="kartenbild" alt="" hidden><p id="suchinfo" role="status"></p></section>
+    <section id="angesehen" hidden><h3>Zuletzt angesehen</h3></section>
     <ol id="verlauf" aria-label="Verlauf"></ol>
   </aside>
 </main>
@@ -94,7 +96,8 @@
   <p id="dialoginfo" role="status"></p>
   <div class="reihe"><button id="webcam">Kamera dieses Geräts verwenden</button><button id="zu">Später verbinden</button></div></dialog>
 <dialog id="partiedialog"><h2>Nächste Partie</h2><p id="partietext"></p>
-  <p class="klein">Lebenspunkte und Zähler gehen auf den Anfang zurück, Tokens, Counter und Pfeile verschwinden. Kamera, Zonen und Deck bleiben. Ein anderes Deck wählst du danach unter „Decks“.</p>
+  <p class="klein">Lebenspunkte und Zähler gehen auf den Anfang zurück, Tokens, Counter und Pfeile verschwinden. Kamera und Zonen bleiben.</p>
+  <label id="partiedeckfeld" hidden>Dein Deck für die nächste Partie<select id="partiedeck"></select></label>
   <div class="reihe"><button id="partieja" class="haupt"></button><button id="partienein">Noch nicht</button></div></dialog>
 <dialog id="einladedialog"><h2>Mitspieler einladen</h2>
   <p id="einladtext">Schick deinem Mitspieler diesen Link für Laptop oder Tablet. Das eigene Handy wird dort danach genauso gekoppelt wie bei dir.</p>
@@ -129,11 +132,12 @@
 <dialog id="kartendialog"><h2>Welche Karte ist das?</h2><canvas id="kartenausschnitt" width="252" height="352"></canvas><button type="button" id="kartedrehen">Bild um 180° drehen</button>
   <p class="klein">Nur nötig, wenn eine Karte nicht von selbst erkannt wird, zum Beispiel weil sie nicht in deiner Deckliste steht.</p>
   <form id="kartenform"><label>Kartenname<input id="welche" list="decknamen" autocomplete="off"></label><datalist id="decknamen"></datalist><p id="welcheinfo" role="status"></p>
+  <button type="button" id="kartedeck" class="still" hidden>Lieber mein Deck laden, dann erkennt die App die Karten selbst</button>
   <div class="reihe"><button class="haupt">Merken</button><button type="button" id="verdeckt">Verdeckte Karte</button><button type="button" id="kartenzu">Abbrechen</button></div></form></dialog>
 <audio id="stimme" autoplay></audio>
 
 <script src="vendor/cv.js"></script><script src="vendor/aruco.js"></script><script src="vendor/peerjs.min.js"></script><script src="vendor/qrcode.js"></script>
-<script src="config.js"></script><script src="geo.js"></script><script src="zonenlage.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="wuerfel.js"></script><script src="karten.js"></script><script src="einlesen.js"></script><script src="sicherung.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="geraete.js"></script><script src="gesicht.js"></script><script src="gesten.js"></script><script src="pfeile.js"></script><script src="fokus.js"></script><script src="friedhof.js"></script><script src="app.js"></script>
+<script src="config.js"></script><script src="geo.js"></script><script src="zonenlage.js"></script><script src="bild.js"></script><script src="matte.js"></script><script src="probe.js"></script><script src="abgleich.js"></script><script src="erkennung.js"></script><script src="karten.js"></script><script src="kartensuche.js"></script><script src="papiertokens.js"></script><script src="einlesen.js"></script><script src="sicherung.js"></script><script src="decks.js"></script><script src="netz.js"></script><script src="geraete.js"></script><script src="gesicht.js"></script><script src="gesten.js"></script><script src="pfeile.js"></script><script src="fokus.js"></script><script src="tokenplatz.js"></script><script src="friedhof.js"></script><script src="tasten.js"></script><script src="angesehen.js"></script><script src="spielcheck.js"></script><script src="app.js"></script>
 <script src="nachschlag.js"></script>
 <script src="marken.js"></script>
 </body></html>

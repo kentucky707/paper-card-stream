@@ -88,6 +88,12 @@ class Netz {
     if (paar) { aus.weg = [paar.localCandidateId, paar.remoteCandidateId].some(i => alle.get(i)?.candidateType === 'relay') ? 'Umweg' : 'direkt'; aus.rtt = paar.currentRoundTripTime || 0; }
     return aus;
   }
+  // Laufzeit und Weg zum Tisch eines Mitspielers
+  async strecke(platz) {
+    const pc = this.links[this.name(platz)]?.peerConnection; if (!pc || pc.connectionState === 'closed') return null;
+    const alle = await pc.getStats(), t = [...alle.values()].find(r => r.type === 'transport' && r.selectedCandidatePairId), paar = t ? alle.get(t.selectedCandidatePairId) : [...alle.values()].find(r => r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded');
+    return paar ? { rtt: paar.currentRoundTripTime ?? null, weg: [paar.localCandidateId, paar.remoteCandidateId].some(i => alle.get(i)?.candidateType === 'relay') ? 'Umweg' : 'direkt' } : null;
+  }
   daten(d) { for (const id in this.links) if (this.wer(id).rolle === 'tisch' && this.links[id].open) this.links[id].send(d); }
   an(platz, rolle, d) { const c = this.links[this.name(platz, rolle)]; if (c?.open) c.send(d); }
   schliesse() { this.zu = true; clearInterval(this.takt); clearTimeout(this.neu); this.peer?.destroy(); }

@@ -1,6 +1,6 @@
 /* Reiter „Meine Decks“: links die Liste, rechts das geöffnete Deck. Schmal steht nur eins von beiden da. */
 #startdecks,#decksicht{container-type:inline-size}
-#deckinhalt{display:grid;grid-template-columns:minmax(0,1fr);gap:16px 26px;align-items:start}
+body>#deckinhalt{display:none!important}#deckinhalt{display:grid;grid-template-columns:minmax(0,1fr);gap:16px 26px;align-items:start}
 .deckkopf{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap;min-height:34px}.deckkopf p{margin:0;font-size:15px;color:var(--leise)}#deckmeldung{color:var(--text)}
 #deckform,#druckwahl,#scan{min-width:0}#deckinhalt[data-detail] #deckuebersicht{display:none}
 #deckliste li{align-items:stretch;border:1px solid var(--linie);border-radius:10px;background:var(--flaeche);overflow:hidden;gap:0}#deckliste li.aktiv{border-color:var(--akzent)}#deckliste li>*{border:0;border-radius:0;background:none}
